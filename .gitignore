@@ -25,3 +25,7 @@ paper/*.toc
 paper/figures/*.aux
 paper/figures/*.log
 paper/figures/*.synctex.gz
+
+# Ignore large binary prediction caches (re-generated automatically when running training)
+results/preds/*.npz
+results/phase2/preds/*.npz

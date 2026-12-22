@@ -52,7 +52,7 @@
 
 \author{
   20264227047-李宇昂\\
-  \small （Code is available at: \url{https://github.com/yuangli123/-Machine-Learning-Course}）
+  \small （Code is available at: \url{https://github.com/yuangli123/Machine_Learning_Course}）
 }
 \date{\today}
 
@@ -651,7 +651,7 @@ $S, P, N_p$ & 时间分段数（$S{=}12$）、块长（$P{=}16$）与块数（$N
 \paragraph{局限性} 本研究在三方面仍有进一步拓展的空间。首先，纯内生模型无法预知突发强寒潮，工程部署时宜融合环境温度与数值天气预报作为外生协变量以突破信息边界；其次，当前 $Q_{24}$ 与 $\{4,8,12\}$ 频点利用了小时级电网数据的日周期先验，迁移至无固定周期的医疗或金融序列时，可升级为基于功率谱 Top-$K$ 主频的自适应频点选择；此外，后续可结合 IEC 60076-7 变压器热模型标称参数对对角 SSM 的时间常数 $\tau_m$ 施加显式物理约束，并引入轻量测试时微调以适应设备跨年度老化漂移。
 
 \paragraph{代码复现与学术规范声明}
-本文全部源码、特征筛选与训练复现脚本、5 组随机种子实验日志及 LaTeX 论文源文件均已开源托管于 GitHub 仓库（\url{https://github.com/yuangli123/-Machine-Learning-Course}，附完整说明 \texttt{README.md}），全部定量结果均在本地 RTX 3060 GPU 上真实运行获得。依据课程规范如实声明：本研究在文献线索检索、代码模块化整理及文本润色过程中使用了大语言模型（AI 助手）辅助；正文及对比实验中所借鉴的全部已有方法、模块与公开基线（包括 LSTM、Transformer、RoPE、SwiGLU、RMSNorm、RevIN、DLinear、PatchTST、iTransformer、TimeMixer、CycleNet、SegRNN、xLSTM、S4、ModernTCN、KAN/TimeKAN 与 FreDF 等）均已在正文及下方参考文献中如实标注出处。
+本文全部源码、特征筛选与训练复现脚本、5 组随机种子实验日志及 LaTeX 论文源文件均已开源托管于 GitHub 仓库（\url{https://github.com/yuangli123/Machine_Learning_Course}，附完整说明 \texttt{README.md}），全部定量结果均在本地 RTX 3060 GPU 上真实运行获得。依据课程规范如实声明：本研究在文献线索检索、代码模块化整理及文本润色过程中使用了大语言模型（AI 助手）辅助；正文及对比实验中所借鉴的全部已有方法、模块与公开基线（包括 LSTM、Transformer、RoPE、SwiGLU、RMSNorm、RevIN、DLinear、PatchTST、iTransformer、TimeMixer、CycleNet、SegRNN、xLSTM、S4、ModernTCN、KAN/TimeKAN 与 FreDF 等）均已在正文及下方参考文献中如实标注出处。
 
 % ===================== 参考文献 =====================
 {\small
