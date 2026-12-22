@@ -1,0 +1,472 @@
+% !TEX program = xelatex
+% Standalone TikZ source for SpecGate-Net v3 Architecture Diagram (Chinese + English Terms)
+% Compile with: xelatex fig3_specgate_v3_zh_tikz.tex
+\documentclass[tikz,border=10pt]{standalone}
+
+\usepackage{amsmath,amssymb,bm}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont[AutoFakeBold=2.2]{SimSun}
+\setCJKmonofont[AutoFakeBold=2.2]{SimSun}
+
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds,decorations.pathreplacing}
+
+% ===================== Unified Color Palette =====================
+\definecolor{titleDark}{HTML}{1B2A38}
+\definecolor{textDark}{HTML}{1F2937}
+\definecolor{textMuted}{HTML}{4B5563}
+\definecolor{lineGray}{HTML}{4A5B6C}
+
+% Block 1: DC Isolation (Terracotta / Coral)
+\definecolor{dcHead}{HTML}{DC765B}
+\definecolor{dcFill}{HTML}{FDF4F1}
+\definecolor{dcSub}{HTML}{F7DED6}
+\definecolor{dcBorder}{HTML}{C65B40}
+
+% Block 2: rFFT (Indigo / Periwinkle)
+\definecolor{fftHead}{HTML}{6C72D6}
+\definecolor{fftFill}{HTML}{F3F4FC}
+\definecolor{fftSub}{HTML}{DFE1F9}
+\definecolor{fftBorder}{HTML}{555BBE}
+
+% Branch A: Thermal-RC SSM (Steel Blue)
+\definecolor{baHead}{HTML}{4C90CE}
+\definecolor{baFill}{HTML}{F0F7FD}
+\definecolor{baSub}{HTML}{DCEBF9}
+\definecolor{baBorder}{HTML}{3A79B5}
+\definecolor{badgeNavy}{HTML}{2B4560}
+
+% Branch B: Conv-SwiGLU Mixer (Teal / Emerald)
+\definecolor{bbHead}{HTML}{1DA389}
+\definecolor{bbFill}{HTML}{EFFAF7}
+\definecolor{bbSub}{HTML}{D6F2EA}
+\definecolor{bbBorder}{HTML}{15836E}
+
+% Block 4: Horizon-Adaptive Gate (Slate Blue-Gray)
+\definecolor{gateHead}{HTML}{6F88A1}
+\definecolor{gateFill}{HTML}{F2F5F8}
+\definecolor{gateBorder}{HTML}{556D85}
+
+% Detail A & B (Cool Slate)
+\definecolor{detHead}{HTML}{E2E8F0}
+\definecolor{detFill}{HTML}{F9FBFD}
+\definecolor{detBorder}{HTML}{9AAAB9}
+
+% Detail C: Loss & EMA (Warm Amber)
+\definecolor{lossHead}{HTML}{FBE3A3}
+\definecolor{lossFill}{HTML}{FFFBF0}
+\definecolor{lossSub}{HTML}{FDEEC7}
+\definecolor{lossBorder}{HTML}{D4A03E}
+
+% Heatmap RdYlBu discrete stops
+\definecolor{hm0}{HTML}{2C5F9E}
+\definecolor{hm1}{HTML}{68A0CC}
+\definecolor{hm2}{HTML}{B4D4E8}
+\definecolor{hm3}{HTML}{F7F0C6}
+\definecolor{hm4}{HTML}{F3B579}
+\definecolor{hm5}{HTML}{DF6C4B}
+\definecolor{hm6}{HTML}{B8292F}
+
+% Waveform colors
+\definecolor{w1}{HTML}{3C5488}
+\definecolor{w2}{HTML}{E64B35}
+\definecolor{w3}{HTML}{00A087}
+\definecolor{w4}{HTML}{E69F00}
+\definecolor{w5}{HTML}{7570B3}
+\definecolor{w6}{HTML}{4DBBD5}
+\definecolor{w7}{HTML}{A65628}
+
+\begin{document}
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\rmfamily,
+    flow/.style={-{Stealth[length=5.5pt,width=4pt]}, line width=0.95pt, color=lineGray},
+    subflow/.style={-{Stealth[length=4.5pt,width=3.5pt]}, line width=0.8pt, color=lineGray},
+    skipflow/.style={-{Stealth[length=5.5pt,width=4pt]}, line width=1.05pt, dashed, color=lineGray},
+    detlink/.style={line width=0.85pt, densely dotted, color=detBorder},
+    opnode/.style={circle, draw=lineGray, fill=white, line width=0.85pt, inner sep=0.6pt, minimum size=12pt, font=\footnotesize\bfseries, text=titleDark},
+    subbox/.style={rounded corners=3pt, line width=0.7pt, align=center, font=\scriptsize, text=textDark},
+]
+
+% =========================================================================
+% Helper macros for cards with colored header bar
+% =========================================================================
+\newcommand{\card}[9]{%
+  \draw[rounded corners=5pt, draw=#6, fill=#7, line width=0.95pt] (#1,#2) rectangle (#3,#4);
+  \begin{scope}
+    \clip[rounded corners=5pt] (#1,#2) rectangle (#3,#4);
+    \fill[#8] (#1,#4-#5) rectangle (#3,#4);
+  \end{scope}
+  \draw[rounded corners=5pt, draw=#6, line width=0.95pt] (#1,#2) rectangle (#3,#4);
+  \node[align=center, text=white, font=\footnotesize\bfseries] at ({0.5*(#1+#3)}, {#4-0.5*#5}) {#9};
+}
+
+\newcommand{\detailcard}[9]{%
+  \draw[rounded corners=5pt, draw=#6, fill=#7, line width=0.9pt] (#1,#2) rectangle (#3,#4);
+  \begin{scope}
+    \clip[rounded corners=5pt] (#1,#2) rectangle (#3,#4);
+    \fill[#8] (#1,#4-#5) rectangle (#3,#4);
+  \end{scope}
+  \draw[draw=#6, line width=0.5pt] (#1,#4-#5) -- (#3,#4-#5);
+  \draw[rounded corners=5pt, draw=#6, line width=0.9pt] (#1,#2) rectangle (#3,#4);
+  \node[align=center, text=titleDark, font=\footnotesize\bfseries] at ({0.5*(#1+#3)}, {#4-0.5*#5}) {#9};
+}
+
+% =========================================================================
+% Main Title
+% =========================================================================
+% \node[font=\Large\bfseries, text=titleDark] at (13.3, 13.75)
+%   {SpecGate-Net v3：频域选择性双流预测架构};
+
+% =========================================================================
+% LEFT: Multivariate Input X (3D Stacked 7-Channel Waveforms)
+% =========================================================================
+\node[align=center, font=\footnotesize\bfseries, text=titleDark] at (1.75, 10.65)
+  {多变量输入 $\bm{X}$\\{\scriptsize\mdseries $[B,\,96,\,7]$}};
+
+\begin{scope}[shift={(0.45, 7.15)}]
+  \foreach \idx/\col/\amp/\freq/\ph in {
+    6/w1/0.16/1.4/0.3,
+    5/w2/0.18/1.7/1.1,
+    4/w4/0.15/1.3/2.2,
+    3/w3/0.17/1.6/0.8,
+    2/w6/0.15/1.8/1.9,
+    1/w5/0.16/1.5/2.7,
+    0/w7/0.14/1.2/0.5%
+  }{
+    \pgfmathsetmacro{\dx}{0.095*\idx}
+    \pgfmathsetmacro{\dy}{0.30*\idx}
+    \draw[draw=gray!55, fill=white, fill opacity=0.82, line width=0.4pt]
+      (\dx, \dy) rectangle (\dx+2.05, \dy+0.55);
+    \draw[color=\col, line width=0.75pt, smooth, samples=38, domain=0.06:1.99]
+      plot ({\dx+\x}, {\dy+0.27+\amp*sin(deg(\freq*3.2*\x+\ph)) + 0.06*cos(deg(7.5*\x+\idx))});
+  }
+  \draw[line width=0.6pt, color=textMuted] (0.0, -0.10) -- (2.05, -0.10);
+  \node[font=\scriptsize, text=textDark] at (1.03, -0.32) {历史步长 $T = 96$};
+  \draw[line width=0.6pt, color=textMuted] (-0.12, 0.0) -- (-0.12, 2.35);
+  \node[font=\scriptsize, text=textDark, rotate=90] at (-0.33, 1.18) {变量数 $C = 7$};
+\end{scope}
+\node[font=\footnotesize\bfseries, text=titleDark] at (1.75, 6.28) {$\bm{X} \in \mathbb{R}^{B \times 96 \times 7}$};
+
+% =========================================================================
+% BLOCK 1: DC Isolation & Q24 Prototype
+% =========================================================================
+\card{3.95}{6.15}{7.15}{11.45}{0.92}{dcBorder}{dcFill}{dcHead}{直流隔离与\\周期原型}
+
+\node[font=\scriptsize\bfseries, text=titleDark] at (5.55, 10.12)
+  {$\bm{R} = \bm{X} - \bm{\mu}_X - Q_{24}[h_{\mathrm{in}}]$};
+
+\node[subbox, draw=dcBorder, fill=dcSub, minimum width=1.95cm, minimum height=0.88cm] (meanpool) at (5.35, 8.85)
+  {窗口均值\\$\bm{\mu}_X$};
+\node[subbox, draw=dcBorder, fill=dcSub, minimum width=1.95cm, minimum height=0.96cm] (q24box) at (5.35, 7.25)
+  {$24\,\mathrm{h}$ 周期原型\\$Q_{24}[h_{\mathrm{in}}]$};
+\node[opnode] (subop) at (6.72, 8.55) {$-$};
+
+\draw[flow] (3.22, 8.55) -- (4.15, 8.55) |- (meanpool.west);
+\draw[subflow] (4.15, 8.55) |- (q24box.west);
+\draw[subflow] (4.15, 8.55) -- ++(0, 1.08) -| (subop.north);
+\draw[subflow] (meanpool.east) -- ++(0.18,0) |- (subop.west);
+\draw[subflow] (q24box.east) -| (subop.south);
+
+% =========================================================================
+% BLOCK 2: Frequency-Selective rFFT
+% =========================================================================
+\card{7.65}{6.15}{10.45}{11.45}{0.92}{fftBorder}{fftFill}{fftHead}{频域滤波前端\\(rFFT)}
+
+\draw[flow] (subop.east) -- node[above, font=\scriptsize\bfseries, text=titleDark, pos=0.45] {$\bm{R}$} (7.65, 8.55);
+
+\begin{scope}[shift={(7.95, 8.78)}]
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (2.22,0);
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (0,1.35);
+  \foreach \bx/\bh/\bc in {
+    0.10/0.62/fftHead!55,
+    0.26/1.15/fftBorder,
+    0.42/0.46/fftHead!55,
+    0.58/0.38/fftHead!55,
+    0.74/0.92/fftBorder,
+    0.90/0.36/fftHead!55,
+    1.06/0.30/fftHead!55,
+    1.22/0.76/fftBorder,
+    1.38/0.25/fftHead!45,
+    1.54/0.21/fftHead!45,
+    1.70/0.18/fftHead!45,
+    1.86/0.15/fftHead!45,
+    2.02/0.13/fftHead!45%
+  }{
+    \fill[\bc] (\bx, 0.01) rectangle (\bx+0.11, \bh);
+  }
+\end{scope}
+\node[font=\scriptsize, text=textDark] at (9.05, 8.46) {周期谐波 $k \in \{4,\,8,\,12\}$};
+
+\node[subbox, draw=fftBorder, fill=fftSub, minimum width=2.25cm, minimum height=0.92cm] (hfbox) at (9.05, 7.05)
+  {高频降噪\\($k \ge 13$)};
+\draw[subflow] (9.05, 8.20) -- (hfbox.north);
+
+% =========================================================================
+% BRANCH A: Thermal-RC Diagonal SSM & Period-24 Fold
+% =========================================================================
+\draw[rounded corners=5pt, draw=baBorder, fill=baFill, line width=0.95pt] (11.05,8.90) rectangle (18.95,11.45);
+\begin{scope}
+  \clip[rounded corners=5pt] (11.05,8.90) rectangle (18.95,11.45);
+  \fill[baHead] (11.05,10.83) rectangle (18.95,11.45);
+\end{scope}
+\draw[rounded corners=5pt, draw=baBorder, line width=0.95pt] (11.05,8.90) rectangle (18.95,11.45);
+\node[anchor=west, text=white, font=\footnotesize\bfseries] at (11.28, 11.14)
+  {支路 A：热容 SSM 与日周期预测};
+
+\node[rounded corners=3pt, fill=badgeNavy, text=white, font=\tiny\bfseries, inner xsep=4.5pt, inner ysep=2.2pt]
+  at (18.36, 11.14) {v3-Lite};
+
+\draw[rounded corners=4pt, draw=baBorder, fill=baSub, line width=0.75pt] (11.35, 9.12) rectangle (14.95, 10.68);
+\node[font=\scriptsize\bfseries, text=titleDark] at (13.15, 10.45) {热容状态空间 (SSM)};
+\begin{scope}[shift={(11.55, 9.48)}]
+  \draw[line width=0.55pt, color=textMuted] (0,0) -- (1.35,0);
+  \draw[line width=0.55pt, color=textMuted] (0,0) -- (0,0.72);
+  \draw[color=baBorder, line width=1.1pt, smooth, samples=25, domain=0:1.25]
+    plot (\x, {0.66*exp(-2.8*\x)});
+  \node[font=\tiny, text=textDark] at (0.72, -0.18) {$h_m(t)=\exp(-t/\tau_m)$};
+\end{scope}
+\node[font=\scriptsize, text=titleDark] at (14.12, 9.82)
+  {$\begin{bmatrix} \bm{A} & \bm{B} \\ \bm{C} & \bm{D} \end{bmatrix}$};
+
+\node[subbox, draw=baBorder, fill=baSub, minimum width=2.35cm, minimum height=0.66cm] (shlin) at (16.55, 10.33)
+  {线性外推\\($96 \to O$)};
+\node[subbox, draw=baBorder, fill=baSub, minimum width=2.35cm, minimum height=0.66cm] (p24fold) at (16.55, 9.46)
+  {$24\,\mathrm{h}$ 周期折叠\\(零初始化)};
+
+\node[opnode] (addA) at (18.32, 9.90) {$+$};
+
+\draw[subflow] (14.95, 10.33) -- (shlin.west);
+\draw[subflow] (14.95, 9.46) -- (p24fold.west);
+\draw[subflow] (shlin.east) -| (addA.north);
+\draw[subflow] (p24fold.east) -| (addA.south);
+
+% =========================================================================
+% BRANCH B: Segment Multi-Scale Conv-SwiGLU Mixer
+% =========================================================================
+\card{11.05}{6.15}{18.95}{8.55}{0.62}{bbBorder}{bbFill}{bbHead}{支路 B：多尺度卷积残差混合}
+
+\node[subbox, draw=bbBorder, fill=bbSub, minimum width=1.48cm, minimum height=1.22cm, inner xsep=2.5pt] (b1) at (12.00, 7.05)
+  {序列分段\\($12 \times 8\,\mathrm{h}$)};
+\node[subbox, draw=bbBorder, fill=bbSub, minimum width=1.48cm, minimum height=1.22cm, inner xsep=2.5pt] (b2) at (13.88, 7.05)
+  {多尺度卷积\\DWConv\\($k \in \{3,5\}$)};
+\node[subbox, draw=bbBorder, fill=bbSub, minimum width=1.68cm, minimum height=1.22cm, inner xsep=2.5pt] (b3) at (15.88, 7.05)
+  {双层混合块\\(SwiGLU 与\\通道混合)};
+\node[subbox, draw=bbBorder, fill=bbSub, minimum width=1.42cm, minimum height=1.22cm, inner xsep=2.5pt] (b4) at (17.95, 7.05)
+  {瓶颈投影头\\{\tiny $768\!\to\!64\!\to\!O$}};
+
+\draw[subflow] (b1.east) -- (b2.west);
+\draw[subflow] (b2.east) -- (b3.west);
+\draw[subflow] (b3.east) -- (b4.west);
+
+\draw[flow] (10.45, 8.55) -- (10.75, 8.55) |- (11.35, 9.90);
+\draw[flow] (10.75, 8.55) |- (b1.west);
+
+% =========================================================================
+% BLOCK 4: Horizon-Adaptive Gate
+% =========================================================================
+\card{19.55}{6.15}{22.95}{11.45}{0.92}{gateBorder}{gateFill}{gateHead}{步长自适应\\门控融合}
+
+\node[opnode] (mulA) at (20.18, 9.90) {$\times$};
+\node[opnode] (mulB) at (20.18, 7.05) {$\times$};
+\node[opnode] (sumAB) at (21.25, 8.48) {$+$};
+\node[opnode] (sumOut) at (22.45, 8.48) {$+$};
+
+\node[font=\scriptsize\bfseries, text=titleDark] (gAlbl) at (20.18, 9.04) {$g_A(t)$};
+\node[font=\scriptsize\bfseries, text=titleDark] (gBlbl) at (20.18, 7.90) {$g_B(t)$};
+\draw[subflow] (gAlbl.north) -- (mulA.south);
+\draw[subflow] (gBlbl.south) -- (mulB.north);
+
+\draw[flow] (addA.east) -- (mulA.west);
+\node[font=\scriptsize\bfseries, text=titleDark] at (19.25, 10.16) {$\hat{\bm{Y}}_A$};
+\draw[flow] (b4.east) -- (mulB.west);
+\node[font=\scriptsize\bfseries, text=titleDark] at (19.25, 6.76) {$\hat{\bm{Y}}_B$};
+
+\draw[subflow] (mulA.east) -| (sumAB.north);
+\node[font=\scriptsize\bfseries, text=titleDark] at (21.25, 10.18) {$\hat{\bm{Y}}_A \odot g_A(t)$};
+\draw[subflow] (mulB.east) -| (sumAB.south);
+\node[font=\scriptsize\bfseries, text=titleDark] at (21.25, 6.76) {$\hat{\bm{Y}}_B \odot g_B(t)$};
+\node[font=\scriptsize, text=textMuted] at (21.25, 6.38) {$\hat{\bm{Y}}_B \in \mathbb{R}^{B \times O \times 7}$};
+
+\draw[subflow] (sumAB.east) -- (sumOut.west);
+\node[align=center, font=\tiny\bfseries, text=titleDark] at (21.86, 7.96) {$g_A\hat{\bm{Y}}_A$\\$+\,g_B\hat{\bm{Y}}_B$};
+
+\draw[skipflow] (5.55, 11.45) -- (5.55, 12.18) --
+  node[above, font=\footnotesize\bfseries, text=titleDark, fill=white, inner sep=2pt]
+  {直流与周期还原：$+\,\bm{\mu}_X + Q_{24}[h_{\mathrm{out}}]$}
+  (22.45, 12.18) -- (sumOut.north);
+
+% =========================================================================
+% RIGHT: Forecast Output Y-hat
+% =========================================================================
+\node[align=center, font=\footnotesize\bfseries, text=titleDark] at (24.85, 10.65)
+  {预测输出 $\hat{\bm{Y}}$\\{\scriptsize\mdseries $[B,\,O,\,7]$}};
+
+\begin{scope}[shift={(23.65, 7.25)}]
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (2.35,0);
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (0,2.45);
+  \foreach \yc/\col/\amp/\ph in {
+    2.18/w1/0.11/0.4,
+    1.85/w2/0.12/1.4,
+    1.52/w4/0.10/2.1,
+    1.20/w3/0.11/0.9,
+    0.88/w6/0.12/1.8,
+    0.55/w5/0.10/2.8,
+    0.25/w7/0.09/0.6%
+  }{
+    \draw[color=\col, line width=0.85pt, smooth, samples=35, domain=0.04:2.28]
+      plot (\x, {\yc + \amp*sin(deg(4.2*\x+\ph)) + 0.04*cos(deg(2.0*\x))});
+  }
+  \node[font=\scriptsize, text=textDark] at (1.18, -0.26) {预测步长 ($O$)};
+  \node[font=\scriptsize, text=textDark, rotate=90] at (-0.22, 1.22) {变量数 ($C=7$)};
+\end{scope}
+\node[font=\footnotesize\bfseries, text=titleDark] at (24.85, 6.28) {$O \in \{96,\,336\}$};
+
+\draw[flow] (sumOut.east) -- (23.38, 8.48);
+
+% =========================================================================
+% Dotted Callout Connectors to Detail Panels
+% =========================================================================
+\draw[detlink] (9.05, 6.15) -- (9.05, 5.45) -| (4.25, 4.92);
+\draw[detlink] (13.15, 8.90) -- (13.15, 8.72) -- (10.75, 8.72) -- (10.75, 5.45) -| (13.00, 4.92);
+\draw[detlink] (21.15, 6.15) -- (21.15, 5.45) -| (21.85, 4.92);
+
+% =========================================================================
+% DETAIL A: Complex Harmonic Coupling (294 params)
+% =========================================================================
+\detailcard{0.25}{0.25}{8.25}{4.92}{0.58}{detBorder}{detFill}{detHead}{细节 A：谐波相位耦合（294 参数）}
+
+\begin{scope}[shift={(1.05, 1.05)}]
+  \def\cs{0.39}
+  \foreach \r/\rowvals in {
+    0/{0,4,1,2,3,5,6},
+    1/{4,0,3,2,5,4,6},
+    2/{1,3,0,4,2,5,5},
+    3/{2,2,4,0,3,4,6},
+    4/{3,5,2,3,0,5,4},
+    5/{5,4,5,4,5,0,5},
+    6/{1,3,2,3,4,4,0}%
+  }{
+    \foreach \c [count=\ci from 0] in \rowvals {
+      \pgfmathsetmacro{\x}{\ci*\cs}
+      \pgfmathsetmacro{\y}{(6-\r)*\cs}
+      \fill[hm\c, draw=white, line width=0.45pt] (\x, \y) rectangle (\x+\cs, \y+\cs);
+    }
+  }
+  \draw[draw=lineGray, line width=0.6pt] (0,0) rectangle (7*\cs, 7*\cs);
+  \foreach \k in {1,...,7}{
+    \node[font=\tiny, text=textDark] at ({(\k-0.5)*\cs}, {7*\cs+0.16}) {\k};
+    \node[font=\tiny, text=textDark] at (-0.16, {(7.5-\k)*\cs}) {\k};
+  }
+  \node[font=\scriptsize, text=textDark, rotate=90] at (-0.48, 3.5*\cs) {跨变量耦合};
+  \node[font=\scriptsize, text=textDark] at (3.5*\cs, -0.32) {$7\times 7$ 耦合矩阵 ($C=7$)};
+
+  \foreach \b in {0,...,6}{
+    \fill[hm\b] (7*\cs+0.18, {\b*\cs}) rectangle (7*\cs+0.36, {(\b+1)*\cs});
+  }
+  \draw[draw=lineGray, line width=0.45pt] (7*\cs+0.18, 0) rectangle (7*\cs+0.36, 7*\cs);
+  \node[font=\tiny, text=textDark, right] at (7*\cs+0.37, 0.05) {0};
+  \node[font=\tiny, text=textDark, right] at (7*\cs+0.37, 3.5*\cs) {0.5};
+  \node[font=\tiny, text=textDark, right] at (7*\cs+0.37, 7*\cs-0.05) {1};
+\end{scope}
+
+\begin{scope}[shift={(4.95, 1.35)}]
+  \node[font=\scriptsize\bfseries, text=titleDark] at (1.50, 2.52) {相位对齐 $\theta_k$};
+  \draw[line width=0.6pt, color=textMuted] (0, 1.10) -- (3.00, 1.10);
+  \draw[line width=0.6pt, color=textMuted] (0, 0.20) -- (0, 2.05);
+  \draw[color=baBorder, line width=1.1pt, smooth, samples=60, domain=0:2.95]
+    plot (\x, {1.10 + 0.65*sin(deg(3.2*\x))});
+  \draw[color=dcBorder, line width=1.1pt, smooth, samples=60, domain=0:2.95]
+    plot (\x, {1.10 + 0.65*sin(deg(3.2*\x - 1.05))});
+  \draw[dashed, color=textMuted, line width=0.55pt] (0.49, 1.76) -- (0.49, 2.16);
+  \draw[dashed, color=textMuted, line width=0.55pt] (0.82, 1.76) -- (0.82, 2.16);
+  \draw[<->, line width=0.65pt, color=titleDark] (0.49, 2.08) -- node[above, font=\tiny\bfseries] {$\Delta\varphi$} (0.82, 2.08);
+  \node[align=center, font=\scriptsize, text=textDark] at (1.50, -0.35) {日周期谐波\\$k \in \{4,\,8,\,12\}$};
+\end{scope}
+
+% =========================================================================
+% DETAIL B: Causal Thermal-RC SSM
+% =========================================================================
+\detailcard{8.85}{0.25}{17.15}{4.92}{0.58}{detBorder}{detFill}{detHead}{细节 B：因果热容 SSM}
+
+\begin{scope}[shift={(9.35, 1.25)}]
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (3.85,0);
+  \draw[line width=0.65pt, color=textMuted] (0,0) -- (0,2.55);
+  \foreach \rate/\col in {
+    3.6/baBorder!40,
+    2.4/baBorder!55,
+    1.6/baBorder!70,
+    1.1/baBorder!85,
+    0.7/baBorder,
+    0.42/badgeNavy%
+  }{
+    \draw[color=\col, line width=1.05pt, smooth, samples=40, domain=0:3.75]
+      plot (\x, {2.32*exp(-\rate*\x)});
+  }
+  \node[font=\scriptsize\bfseries, text=titleDark] at (2.45, 2.18) {$h_m(t)=\exp(-t/\tau_m)$};
+  \foreach \tx/\tl in {0.25/2h, 0.65/4h, 1.10/8h, 1.62/12h, 2.22/24h, 2.95/48h, 3.65/72h}{
+    \draw[line width=0.45pt, color=textMuted] (\tx, 0) -- (\tx, -0.08);
+    \node[font=\tiny, text=textDark] at (\tx, -0.22) {\tl};
+  }
+  \node[font=\scriptsize, text=textDark] at (1.92, -0.58) {时间常数 $\tau_m \in [2\,\mathrm{h},\,72\,\mathrm{h}]$};
+\end{scope}
+
+\begin{scope}[shift={(13.70, 1.25)}]
+  \draw[rounded corners=3pt, draw=detBorder, fill=white, line width=0.65pt] (0, 0.15) rectangle (3.15, 2.75);
+  \node[font=\scriptsize\bfseries, text=titleDark] at (1.58, 2.48) {\texttt{CausalDWConv1d}};
+  \foreach \i in {0,...,6}{
+    \pgfmathsetmacro{\cx}{0.28 + 0.38*\i}
+    \ifnum\i=5
+      \filldraw[draw=baBorder, fill=baSub, line width=0.65pt] (\cx, 1.72) rectangle (\cx+0.32, 2.04);
+    \else
+      \filldraw[draw=detBorder, fill=detFill, line width=0.5pt] (\cx, 1.72) rectangle (\cx+0.32, 2.04);
+    \fi
+  }
+  \foreach \i in {0,...,6}{
+    \pgfmathsetmacro{\cx}{0.28 + 0.38*\i}
+    \ifnum\i<6
+      \ifnum\i>1
+        \filldraw[draw=baBorder, fill=baHead!35, line width=0.6pt] (\cx, 0.88) rectangle (\cx+0.32, 1.20);
+        \draw[-{Stealth[length=3.2pt,width=2.6pt]}, color=baBorder, line width=0.6pt]
+          (\cx+0.16, 1.20) -- (2.34, 1.72);
+      \else
+        \filldraw[draw=detBorder, fill=detFill, line width=0.5pt] (\cx, 0.88) rectangle (\cx+0.32, 1.20);
+      \fi
+    \else
+      \filldraw[draw=detBorder, fill=gray!15, line width=0.5pt] (\cx, 0.88) rectangle (\cx+0.32, 1.20);
+    \fi
+  }
+  \node[align=center, font=\tiny, text=textMuted] at (1.58, 0.52) {仅看历史时刻\\无未来泄露};
+  \node[align=center, font=\scriptsize, text=textDark] at (1.58, -0.35) {因果一维深度卷积};
+\end{scope}
+
+% =========================================================================
+% DETAIL C: Dual-Domain Loss & EMA
+% =========================================================================
+\detailcard{17.65}{0.25}{26.35}{4.92}{0.58}{lossBorder}{lossFill}{lossHead}{细节 C：双域损失与 EMA 更新}
+
+\node[subbox, draw=lossBorder, fill=lossSub, minimum width=8.05cm, minimum height=0.72cm, font=\footnotesize\bfseries]
+  (lossform) at (22.00, 3.68)
+  {$\mathcal{L} = (1-\lambda)\mathcal{L}_{\mathrm{Huber}} + \lambda\mathcal{L}_{\mathrm{Freq}} + \gamma\|\mathbf{W}_{\mathrm{off}}\|_1$};
+
+\node[subbox, draw=lossBorder, fill=lossSub, minimum width=1.95cm, minimum height=0.92cm, inner xsep=3pt] (l1) at (18.98, 2.25)
+  {\textbf{时域 Huber 损失}\\$\mathcal{L}_{\mathrm{Huber}}(\hat{\bm{Y}}, \bm{Y})$};
+\node[subbox, draw=lossBorder, fill=lossSub, minimum width=3.55cm, minimum height=0.92cm, inner xsep=3pt] (l2) at (22.05, 2.25)
+  {\textbf{频域 rFFT 损失}\\$\mathcal{L}_{\mathrm{Freq}}=\|\mathrm{rFFT}(\hat{\bm{Y}})-\mathrm{rFFT}(\bm{Y})\|_1$};
+\node[subbox, draw=lossBorder, fill=lossSub, minimum width=1.88cm, minimum height=0.92cm, inner xsep=3pt] (l3) at (25.06, 2.25)
+  {\textbf{稀疏正则}\\$\|\mathbf{W}_{\mathrm{off}}\|_1$};
+
+\node[opnode] (lossadd) at (21.65, 0.92) {$+$};
+\node[subbox, draw=lossBorder, fill=lossSub, minimum width=3.65cm, minimum height=0.78cm] (emabox) at (24.18, 0.92)
+  {\textbf{EMA 权重平滑更新：}\\$\theta_{\mathrm{EMA}} \leftarrow \beta\theta_{\mathrm{EMA}} + (1-\beta)\theta$};
+
+\draw[subflow] (l1.south) |- (lossadd.west);
+\draw[subflow] (l2.south) -- ++(0,-0.30) -| (lossadd.north);
+\draw[subflow] (l3.south) -- (emabox.north -| l3.south);
+\draw[subflow] (lossadd.east) -- (emabox.west);
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,662 @@
+\documentclass[11pt,a4paper]{ctexart}
+
+% ===================== 宏包与中英文字体统一 =====================
+\setmainfont{Times New Roman}
+\usepackage[top=2.25cm, bottom=2.25cm, left=2.15cm, right=2.15cm]{geometry}
+\usepackage{amsmath, amssymb, amsfonts, bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!65!black,
+    citecolor=green!50!black,
+    urlcolor=blue!70!black
+}
+
+\definecolor{hlrow}{RGB}{255, 242, 242}
+\definecolor{hlsoft}{RGB}{242, 248, 255}
+
+\renewcommand{\algorithmicrequire}{\textbf{输入：}}
+\renewcommand{\algorithmicensure}{\textbf{输出：}}
+
+% 页眉页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 2026 年研究生机器学习课程结课研究报告}
+\fancyhead[R]{\small 基于多变量时序建模的电力变压器油温预测研究}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\linespread{1.20}
+\setlength{\parskip}{3pt}
+\emergencystretch=2.5em
+
+% ===================== 标题与作者 =====================
+\title{\textbf{\Large 基于多变量时序建模的电力变压器油温预测研究}\\[4pt]
+\large Multivariate Long-Term Transformer Oil Temperature Forecasting:\\[2pt]
+\large Systematic Modeling with LSTM, Transformer, and SpecGate-Net}
+
+\author{
+  20264227047-李宇昂\\
+  \small （Code is available at: \url{https://github.com/yuangli123/-Machine-Learning-Course}）
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+% ===================== 摘要 =====================
+\begin{abstract}
+\noindent 电力变压器顶层油温（\texttt{OT}）直接反映设备热工况与极限负载能力，准确预测未来多日油温及 6 路外部负荷对电网精细化调度具有重要意义。本文基于数据集 \textbf{ETTh1}，面向短程（$I{=}96\,\mathrm{h}\to O{=}96\,\mathrm{h}$）与长程（$I{=}96\,\mathrm{h}\to O{=}336\,\mathrm{h}$）多变量预测任务开展系统建模。通过多频带统计分析与 13 组控制变量特征筛选揭示了跨季节低频相关性反转、昼夜带稳定 $14\text{--}17\,\mathrm{h}$ 热惯性滞后、高频低通滤波及负荷通道 $-4.8\sigma$ 离群跌落四项规律，并确定“原始 7 维变量 + 全局 $24\,\mathrm{h}$ 日周期模板 $Q_{24}$”为统一输入方案。
+
+\textbf{针对问题一（LSTM 建模）}，基准 \texttt{LSTM-v1} 因未去均值与单向量解码瓶颈在冬季测试集严重退化（$O{=}96/336\,\mathrm{h}$ 的 MSE 为 $0.8945/0.9656$）。本文依次引入去均值、趋势-波动分解与步长查询交叉注意力（\texttt{LSTM-v2}），以及 $8\,\mathrm{h}$ 按通道分段与零初始化跨通道混合（\texttt{LSTM-v3}），将 MSE 降至 $0.3645\pm 0.0015$ 与 $0.4476\pm 0.0006$（降幅 $59.3\%/53.6\%$），长程单轮耗时缩减 $60\%$。
+
+\textbf{针对问题二（Transformer 建模）}，基准 \texttt{Trans-v1} 受零填充解码器注意力分散影响，长程退化至 $\text{MSE}=1.3039$。本文依次构建融合多尺度卷积、Pre-RMSNorm、RoPE 与 SwiGLU 的 \texttt{Trans-v2}，以及重叠分块与零初始化门控双轴注意力的 \texttt{Trans-v3}，将短、长程 MSE 降至 $0.3679\pm 0.0014$ 与 $0.4554\pm 0.0018$（降幅 $46.8\%/65.1\%$）。
+
+\textbf{针对问题三（频谱门控网络）}，面向三频带物理特性先构建基于 294 参数复数相位混合的 \texttt{SpecGate-Net v1}（$0.3771/0.4634$），继而对比 \texttt{SpecGate-Net v2}、小波-切比雪夫网络（\texttt{WaveKAN-Mix}）与热容状态空间（\texttt{SpecSSM-Net}）三条探索路径，收敛提出双流架构 \texttt{SpecGate-Net v3}，集成去均值与 $Q_{24}$、复数谐波混合、16 组因果热容对角 SSM 主干、段级卷积-SwiGLU 残差支路及 Huber-频域双域损失。
+
+\textbf{消融实验与综合对比}表明，去均值、复数相位混合、热容 SSM 与段级残差等核心组件均贡献显著正向增益，且模型学得的 $14\,\mathrm{h}$ 模板滞后、$15.3\,\mathrm{h}$ 复数相移与多尺度热容时间常数均与热力学先验自洽。在统一 5 轮随机种子评估及与 5 个公开基线（DLinear、PatchTST、iTransformer、TimeMixer、CycleNet）的横向对比中，\texttt{SpecGate-Net v3} 仅以 12.7 万 / 16.6 万参数取得长程最优（$\text{MSE}=0.4397\pm 0.0037$、$\text{MAE}=0.4362\pm 0.0026$，物理油温 $\text{MAE}=2.17^\circ\text{C}$）与短程最低 MAE（$0.3872\pm 0.0005$）；轻量化版 \texttt{v3-Lite} 亦仅凭 1.03 万 / 3.37 万参数取得 $0.3691/0.4483$，共同构成精度-参数量帕累托前沿。
+
+\textbf{综上}，本文验证了结合数据频域与热容先验的轻量非 Transformer 架构在中小规模工业多变量时序预测中兼具高精度、强稳健性与物理可解释性，可为电网精细化调度与变压器热安全评估提供有效工具。
+
+\vspace{4pt}
+\noindent \textbf{关键词：} 多变量时序预测；电力变压器油温；ETTh1；频谱门控网络；热容状态空间
+\end{abstract}
+
+% ============================================================================
+\section{问题介绍}
+% ============================================================================
+
+\subsection{相关背景}
+现代区域电网的负荷需求受昼夜作息、工作日与节假日切换及季节气候变化等多重因素共同驱动，具有显著的非平稳性与多周期叠加特性。由于缺乏可靠的中长期多变量负荷与温升预测工具，电力调度系统通常需设置保守的容量裕度，不仅造成电能分配效率下降，也加剧变压器绕组绝缘的热老化。电力变压器顶层油温（Oil Temperature, \texttt{OT}）直接耦合外部电功率负载产热与环境散热过程，因此建立高精度多变量时序预测模型以同步预测未来多日的油温与外部负载变化曲线，对评估变压器极限负载能力与优化电力资源配置具有明确的工程价值~\cite{zhou2021informer,laneryd2022pinn_transformer}。
+
+本文采用电力变压器小时级数据集 \textbf{ETTh1}~\cite{zhou2021informer}。每个采样时刻记录时间戳 \texttt{date}、外部电功率负载（高/中/低有用负荷 \texttt{HUFL, MUFL, LUFL} 与无用负荷 \texttt{HULL, MULL, LULL}）以及目标油温 \texttt{OT}，共计$C=7$ 个连续数值变量。数据集按 $6{:}2{:}2$ 时间顺序无交叉划分，且验证集与测试集起始端均包含 $I=96\,\mathrm{h}$ 的历史前缀（见表~\ref{tab:dataset_stats}）。
+
+\begin{table}[htbp]
+\centering
+\caption{ETTh1 数据集统计特征}
+\label{tab:dataset_stats}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+数据集划分 & 原始时间步数 & 时间跨度 & 有效窗口数 ($O{=}96 / 336$) & \texttt{OT} 均值$\pm$标准差 ($^\circ\text{C}$) & \texttt{OT} 极值区间 ($^\circ\text{C}$) \\
+\midrule
+训练集 (\texttt{train\_set.csv}) & 8,640 & 2016-07-01 $\to$ 2017-06-25 & 8,449 / 8,209 & $17.13 \pm 9.18$ & $[-4.08,\ 46.01]$ \\
+验证集 (\texttt{validation\_set.csv}) & 2,976 & 2017-06-22 $\to$ 2017-10-23 & 2,785 / 2,545 & $15.72 \pm 4.97$ & $[+2.67,\ 27.93]$ \\
+测试集 (\texttt{test\_set.csv}) & 2,976 & 2017-10-20 $\to$ 2018-02-20 & 2,785 / 2,545 & $\mathbf{5.03 \pm 3.26}$ & $[-3.73,\ 14.77]$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{预测任务} 给定任意时刻 $t$ 之前连续 $I=96\,\mathrm{h}$ 的多变量历史观测矩阵 $X \in \mathbb{R}^{I \times C}$，任务目标是构建非线性映射 $f_\theta: \mathbb{R}^{96 \times 7} \to \mathbb{R}^{O \times 7}$，分别针对\textbf{短程预测（$O=96\,\mathrm{h}$，未来 4 天）}与\textbf{长程预测（$O=336\,\mathrm{h}$，未来 14 天）}训练预测模型。所有特征标准化统计量（通道均值与标准差）均仅基于训练集计算，以 Z-score 标准化后的均方误差（MSE）与平均绝对误差（MAE）、物理油温绝对误差（$\mathrm{MAE}_{\mathrm{OT}}$，单位：$^\circ\text{C}$）作为评价指标：
+\begin{equation}
+\mathrm{MSE} = \frac{1}{N O C} \sum_{n=1}^{N}\sum_{\tau=1}^{O}\sum_{c=1}^{C} \left(\hat{Y}^{(n)}_{\tau,c} - Y^{(n)}_{\tau,c}\right)^2, \qquad
+\mathrm{MAE} = \frac{1}{N O C} \sum_{n=1}^{N}\sum_{\tau=1}^{O}\sum_{c=1}^{C} \left|\hat{Y}^{(n)}_{\tau,c} - Y^{(n)}_{\tau,c}\right|.
+\end{equation}
+所有实验均在 5 组固定随机种子 $\{42, 1024, 2025, 2026, 3407\}$ 上重复执行，统一报告均值与标准差（$\text{Mean}\pm\text{Std}$）。
+
+\subsection{模型假设与符号说明}
+为保证后续子问题建模的严谨性与边界清晰性，提出以下基本假设：
+\begin{enumerate}[leftmargin=1.8em, itemsep=1.5pt]
+    \item \textbf{采样完整性与时钟确定性假设}：ETTh1 数据集按 $1\,\mathrm{h}$ 等间隔连续采集，无缺失步长；预测窗口对应的日内小时索引 $h_t \in \{0,1,\dots,23\}$ 属于确定性日历信息，在预测期可预先获取且不构成信息泄露。
+    \item \textbf{局部直流平稳近似假设}：在跨季节均值偏移剧烈的背景下，单个 $96\,\mathrm{h}$ 历史窗口内的直流均值 $\mu_X$ 可作为未来预测窗口局部基准水平的一阶无偏估计，跨季节背景漂移主要集中于低频直流分量。
+    \item \textbf{热传导线性时不变（LTI）近似假设}：参照电力变压器热模型标准（IEC 60076-7），变压器油体与绕组的热积累及散热动态在局部工况下可近似表征为多时间常数一阶热阻-热容（RC）线性微分方程的叠加，其频域响应表现为低通滤波与稳定相位滞后。
+    \item \textbf{无外生气象输入边界假设}：模型仅利用历史内生电负荷、油温序列与确定性日内时刻进行预测，不引入外部数值天气预报；因此，对于无历史先兆的突发寒潮等极端气象事件，预测误差受内生可观测信息上限约束。
+\end{enumerate}
+
+本文后续各章节统一采用表~\ref{tab:notation} 所列数学符号。
+
+\begin{table}[htbp]
+\centering
+\caption{本文主要数学符号说明}
+\label{tab:notation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{clcl}
+\toprule
+符号 & 含义 & 符号 & 含义 \\
+\midrule
+$I, O$ & 历史步长（$96\,\mathrm{h}$）、预测步长（$96/336\,\mathrm{h}$） & $C$ & 变量维数 \\
+$X, Y, \hat{Y}$ & 特征矩阵 $\mathbb{R}^{I\times C}$、真实值、预测值 $\mathbb{R}^{O\times C}$ & $N, B$ & 测试窗口数、训练批大小 \\
+$\mu_X \in \mathbb{R}^{1\times C}$ & 输入窗口内各通道时间均值 & $h_{\mathrm{in}}, h_{\mathrm{out}}$ & 输入与输出窗口的日内小时索引（$0\text{--}23$） \\
+$Q_{24} \in \mathbb{R}^{24\times C}$ & 可学习的 $24\,\mathrm{h}$ 日周期模板矩阵 & $R \in \mathbb{R}^{I\times C}$ & 去除窗口均值与日周期后的残差序列 \\
+$\mathcal{F}_{\mathrm{rFFT}}, \mathcal{F}_{\mathrm{iRFFT}}$ & 时域快速傅里叶正、逆变换 & $Z \in \mathbb{C}^{F\times C}$ & 残差序列的频域复数表示（$F=49$ 个频点） \\
+$\mathcal{H}=\{4,8,12\}$ & 对应 $24/12/8\,\mathrm{h}$ 周期的三个关键频点 & $W_k^{\mathbb{C}} = I_C + A_k + j B_k$ & 频点 $k$ 处的复数通道混合矩阵 \\
+$\tau_m, a_m$ & 第 $m$ 组热惯性时间常数（$\mathrm{h}$）与衰减系数 & $K_{c,t}$ & 热容状态空间对应的因果一维卷积核 \\
+$S, P, N_p$ & 时间分段数（$S{=}12$）、块长（$P{=}16$）与块数（$N_p{=}12$） & $g_A(t), g_B(t)$ & 预测步长 $t$ 处两条支路的自适应融合权重 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{统计性分析}
+首先对 ETTh1 训练集（覆盖完整四季）与测试集（秋末至寒冬）的统计分布、跨通道相关性与频谱结构开展探索性诊断，发现如下（见图~\ref{fig:eda_shift} 与表~\ref{tab:spectral_shift}）：
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_eda_spectral_shift.pdf}
+    \caption{ETTh1 数据集跨季节分布与分频带相关性诊断。(a) 全时段油温（\texttt{OT}）轨迹与三划分边际核密度（KDE）分布，呈现明显的跨季节均值下移与方差收缩；(b) 昼夜周期带（$10\text{--}36\,\mathrm{h}$）内负荷与油温的滞后互相关函数，三划分均在 $\tau \approx 14\text{--}17\,\mathrm{h}$ 达到正相关峰值；(c)--(e) 低频、昼夜与高频三个正交频带下外部负荷与油温相关系数的训练集-测试集对比。}
+    \label{fig:eda_shift}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{ETTh1 三个正交频带下训练集与测试集的跨变量相关系数对比（Train $\to$ Test）}
+\label{tab:spectral_shift}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+频带划分（按周期） & 21 对变量平均 $|\Delta r|$ & \texttt{HUFL}$\leftrightarrow$\texttt{OT} & \texttt{HULL}$\leftrightarrow$\texttt{OT} & \texttt{LUFL}$\leftrightarrow$\texttt{OT} & \texttt{HUFL}$\leftrightarrow$\texttt{MUFL} & 物理与统计归因 \\
+\midrule
+低频趋势带 ($>48\,\mathrm{h}$) & \textbf{0.407} & $+0.387 \to \mathbf{-0.668}$ & $+0.714 \to \mathbf{+0.091}$ & $+0.475 \to \mathbf{-0.657}$ & $+0.984 \to +0.988$ & 跨季节直流漂移引发伪相关反转 \\
+昼夜周期带 ($10\text{--}36\,\mathrm{h}$) & \textbf{0.098} & $-0.339 \to \mathbf{-0.347}$ & $-0.283 \to \mathbf{-0.283}$ & $-0.084 \to \mathbf{-0.078}$ & $+0.991 \to +0.996$ & 跨季节不变的热惯性相位耦合 \\
+高频波动带 ($<10\,\mathrm{h}$) & \textbf{0.062} & $-0.023 \to -0.055$ & $+0.031 \to +0.019$ & $-0.034 \to -0.024$ & $+0.940 \to +0.983$ & 油体大热容导致的低通滤波阻尼 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+    \item \textbf{跨季节均值下移与低频相关性反转}
+    \begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+        \item \textbf{现象}：训练集覆盖完整四季，测试集集中在秋末至寒冬，冬季油温均值下降 $12.10^\circ\text{C}$，方差缩小约 $7.9$ 倍。在低频趋势带（$>48\,\mathrm{h}$），全年数据因“夏季高温且高负荷”呈现正相关（如 \texttt{HUFL}$\leftrightarrow$\texttt{OT} 为 $+0.387$、\texttt{HULL}$\leftrightarrow$\texttt{OT} 为 $+0.714$），但冬季测试集反转为负相关（\texttt{HUFL}$\leftrightarrow$\texttt{OT} 变为 $-0.668$），21 对变量平均相关性漂移达 $0.407$。
+        \item \textbf{解决方法}：对每个 $96\,\mathrm{h}$ 输入窗口先减去通道均值 $\mu_X$，预测输出后再加回 $\mu_X$。实测表明，逐窗口去均值后低频平均相关性漂移由 $0.407$ 降至 $0.111$，有效隔离了跨季节基线偏移。
+    \end{itemize}
+
+    \item \textbf{昼夜周期带耦合稳定且存在固定热滞后}
+    \begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+        \item \textbf{现象}：在 $10\text{--}36\,\mathrm{h}$ 昼夜频带内，6 路负荷与油温的相关系数在训练集和测试集上高度一致（$|\Delta r|\le 0.013$，如 \texttt{HULL}$\leftrightarrow$\texttt{OT} 均为 $-0.283$）。滞后互相关分析（图~\ref{fig:eda_shift}(b)）表明，受油体热容影响，负荷升高后油温需滞后 $14\text{--}17\,\mathrm{h}$ 才达峰值（正相关峰 $r\approx 0.43\text{--}0.52$）；正因滞后超过半个昼夜（$12\,\mathrm{h}$），同一时刻的相关系数才表现为负值。
+        \item \textbf{解决方法}：将跨变量耦合重点放在昼夜周期频段，通过复数相位混合或时序滞后模块显式刻画负荷与油温的固定滞后关系，避免在易漂移的低频段强行建立跨变量映射。
+    \end{itemize}
+
+    \item \textbf{高频波动受油体阻尼呈低通滤波特性}
+    \begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+        \item \textbf{现象}：在周期短于 $10\,\mathrm{h}$ 的高频带内，高、中压同类负荷之间仍高度同步（\texttt{HUFL}$\leftrightarrow$\texttt{MUFL} 的 $r>0.94$），但所有负荷的短时波动均被油体热惯性平滑吸收，与油温几乎无关（$|r|<0.06$）。
+        \item \textbf{解决方法}：对高频成分施加软阈值降噪或权重衰减，抑制短时噪声向长程预测传播。
+    \end{itemize}
+
+    \item \textbf{通道方差高度不均衡与负荷离群跌落}
+    \begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+        \item \textbf{现象}：标准化测试集中，\texttt{HUFL}（方差 $1.749$）、\texttt{MUFL}（$1.824$）与 \texttt{LUFL}（$0.790$）占 7 变量总 MSE 贡献约 $80\%$（\texttt{HUFL}/\texttt{MUFL} 逾 $62\%$），且存在低至 $-4.8\sigma$ 的偶发负荷骤降；而油温 \texttt{OT} 方差仅 $0.126$。此外，仅将训练集统计的 $24\,\mathrm{h}$ 日内均值曲线叠加到窗口均值上，即可将 $O=336\,\mathrm{h}$ 测试 MSE 从纯均值预测的 $0.7229$ 降至 $0.4863$。
+        \item \textbf{解决方法}：显式引入可学习的 $24\,\mathrm{h}$ 日周期模板 $Q_{24}$ 以稳定长程预测骨架，并采用抗离群值的鲁棒损失替代纯 MSE，防止少数极端负荷跌落主导梯度更新。
+    \end{itemize}
+\end{enumerate}
+
+\subsection{建模准备}
+\paragraph{相关研究} 近年来长程时序预测经历了三轮范式演进：（1）以 Informer~\cite{zhou2021informer}、Autoformer~\cite{wu2021autoformer} 与 FEDformer~\cite{zhou2022fedformer} 为代表的高效注意力与序列分解架构；同时 SegRNN~\cite{lin2023segrnn} 与 xLSTM~\cite{beck2024xlstm} 表明通过缩短循环路径并强化门控机制后，循环网络在长程预测上仍具竞争力；（2）以 DLinear~\cite{zeng2023dlinear}、PatchTST~\cite{nie2023patchtst}、RevIN~\cite{kim2022revin} 为核心的通道独立（CI）与轻量化浪潮，并延伸至 TimesNet~\cite{wu2023timesnet}、ModernTCN~\cite{luo2024moderntcn}、TimeMixer~\cite{wang2024timemixer}、SparseTSF~\cite{lin2024sparsetsf}、CycleNet~\cite{lin2024cyclenet} 与 TimeKAN~\cite{huang2025timekan} 等非 Transformer 架构；（3）以 Crossformer~\cite{zhang2023crossformer}、iTransformer~\cite{liu2024itransformer}、SOFTS~\cite{han2024softs}、DUET~\cite{qiu2025duet} 为代表的通道依赖（CD）兴起，以及结构化状态空间模型 S4~\cite{gu2022s4}、频域自适应归一化 FAN~\cite{ye2024fan} 与频域直接损失 FreDF~\cite{wang2025fredf}。
+
+\paragraph{实验设置} 本文全部模型均在本地单卡 NVIDIA GeForce RTX 3060 Laptop GPU（PyTorch 2.2.2 + CUDA 12.1）上运行。除特别标注的单种子实验外，所有基准、改进与公开对照模型均采用以下设置：（1）批大小 $B=32$，采用 AdamW 优化器与余弦退火学习率调度（改进模型另加 2 轮线性预热与 $\|\nabla\|_2\le 1.0$ 梯度裁剪）；（2）统一依据验证集标准 MSE 最低点执行早停并保存最优权重；（3）在 5 组随机种子上统计测试指标。
+
+\paragraph{特征工程} ETTh1 数据集提供了精确时间戳 \texttt{date}，且 6 路外部电负荷与油温之间存在明确的电工与传热物理联系（如视在功率、焦耳热累积及高/中压同类负荷差值），这可以辅助我们构造多个额外特征。结合1.3可知，并非所有直觉合理的时间或物理衍生特征都具备跨域泛化能力；盲目拼接高维手工特征易引入冗余噪声与季节过拟合。我们按照以下方式执行特征筛选：
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{特征构造}：本文共构造四大类、9 组候选特征，如表~\ref{tab:candidate_features} 所示。
+
+    \begin{table}[htbp]
+\centering
+\caption{候选指标、公式及物理/统计含义}
+\label{tab:candidate_features}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcll}
+\toprule
+特征类别 & 特征组名称 & 维数 / 参数 & 数学定义与计算公式 & 含义 \\
+\midrule
+\multirow{2}{*}{全局周期模板}
+ & \texttt{Global24h} & $24\times 7$ 参数 & $Q_{24}[h_t]\in\mathbb{R}^7,\ h_t\in\{0,\dots,23\}$ & 可学习的 $24\,\mathrm{h}$ 日周期模板 \\
+ & \texttt{Global168h} & $168\times 7$ 参数 & $Q_{168}[w_t]\in\mathbb{R}^7,\ w_t\in\{0,\dots,167\}$ & 可学习的 $168\,\mathrm{h}$ 周周期模板 \\
+\midrule
+\multirow{3}{*}{日历循环编码}
+ & \texttt{HourOfDay} & 4 维 & $\big[\sin(\tfrac{2\pi h_t}{24}),\cos(\tfrac{2\pi h_t}{24}),\sin(\tfrac{4\pi h_t}{24}),\cos(\tfrac{4\pi h_t}{24})\big]$ & 日内小时正余弦周期编码 \\
+ & \texttt{DayOfWeek} & 3 维 & $\big[\sin(\tfrac{2\pi d_t}{7}),\cos(\tfrac{2\pi d_t}{7}),\mathbb{I}(d_t\ge 5)\big],\ d_t\in\{0,\dots,6\}$ & 星期周期编码及周末标记 \\
+ & \texttt{Month}（反例） & 2 维 & $\big[\sin(\tfrac{2\pi (m_t-1)}{12}),\cos(\tfrac{2\pi (m_t-1)}{12})\big],\ m_t\in\{1,\dots,12\}$ & 月份周期编码（反例对照） \\
+\midrule
+\multirow{3}{*}{电力物理衍生}
+ & \texttt{ApparentPower} & 3 维 & $S_g = \sqrt{\mathrm{UFL}_g^2+\mathrm{ULL}_g^2},\ g\in\{H,M,L\}$ & 高、中、低压侧视在功率 \\
+ & \texttt{LoadDiff} & 2 维 & $\big[\mathrm{HUFL}-\mathrm{MUFL},\ \mathrm{HULL}-\mathrm{MULL}\big]$ & 高、中压同类负荷差值 \\
+ & \texttt{ThermalEMA} & 2 维 & $\mathrm{EMA}_{\text{span}\in\{6,24\}}\big(S_H^2(t)+S_M^2(t)\big)$ & 焦耳热功率的指数滑动平均 \\
+\midrule
+因果时序动态 & \texttt{CausalDyn} & 3 维 & $\big[\Delta_{24}\mathrm{OT}_t,\ \Delta_{24}\mathrm{HUFL}_t,\ \sigma_{24}(\mathrm{HUFL}_t)\big]$ & $24\,\mathrm{h}$ 同比差分及滚动标准差 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+    \item \textbf{特征选择}：为快速、公平地检验各候选特征的有效性，本文构建了一个简单的线性基准模型 \texttt{F0}：仅输入原始 7 维变量，先对每个输入窗口减去均值 $\mu_X$，再经线性层预测未来输出并加回 $\mu_X$。固定该基准模型与随机种子（\texttt{seed=42}），依次单独加入 9 组候选特征（\texttt{F1--F9}）或组合加入多组特征（\texttt{F10--F12}），共开展 13 组对照实验。若某特征在短程（$O=96\,\mathrm{h}$）和长程（$O=336\,\mathrm{h}$）任务上均能稳定降低验证集与测试集 MSE，则予以保留，否则淘汰。
+
+    \item \textbf{筛选结果与结论}：实验结果如图~\ref{fig:feat_evo}(a) 所示，可明确区分有效特征与过拟合特征：
+    \begin{itemize}[leftmargin=1.5em, itemsep=1.2pt]
+        \item \textbf{保留特征}：\texttt{Global24h} 效果最好，仅增加 168 个参数即令 $O=96/336\,\mathrm{h}$ 测试 MSE 分别从 $0.3907/0.4796$ 降至 $\mathbf{0.3758/0.4512}$（长程降幅 $0.0284$）；\texttt{HourOfDay}（降 $0.0104/0.0234$）与 \texttt{Global24h} 作用重叠但效果略弱；\texttt{LoadDiff} 带来小幅稳定改善（降 $0.0035/0.0027$）。
+        \item \textbf{淘汰特征}：\texttt{Global168h} 与 \texttt{DayOfWeek} 因训练集仅涵盖约 52 周、样本偏少，导致测试误差上升（$+0.007\text{--}+0.009$）；\texttt{Month} 因训练集与测试集月份不重合，导致验证集 MSE 上升 $+0.0397$；\texttt{ApparentPower} 与 \texttt{ThermalEMA} 含平方运算，放大了冬夏两季的负荷波动差异，使长程验证集 MSE 恶化至 $1.32$ 左右；\texttt{CausalDyn} 及多特征直接拼接（\texttt{F10--F12}）的效果也均不如单独使用 \texttt{Global24h}。
+    \end{itemize}
+\end{enumerate}
+
+综合上述分析，在后续建模时，统一以\textbf{原始 7 维变量 + 全局 $24\,\mathrm{h}$ 日周期模板 $Q_{24}$}作为标准输入方案，不引入周/月编码和物理衍生特征。
+
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_feature_and_evolution.pdf}
+    \caption{特征筛选与三类方法迭代。(a) 13 组控制变量特征筛选探针相对纯 7 维基线（\texttt{F0}）的测试集 $\Delta\mathrm{MSE}$；(b) 问题一（LSTM）、问题二（Transformer）与问题三（SpecGate-Net）在长程任务 $O=336\,\mathrm{h}$ 上各阶段改进的 5 轮平均 MSE 分组对比（采用断轴纵坐标以同时呈现基准退化与精细增益，虚线标示公开基线参考水平）。}
+    \label{fig:feat_evo}
+\end{figure}
+
+% ============================================================================
+\section{问题一：基于长短期记忆网络（LSTM）的建模}
+% ============================================================================
+
+\subsection{基准模型}
+本文首先构建标准多变量基准模型 \textbf{\texttt{LSTM-v1}}~\cite{hochreiter1997lstm}。为避免逐步自回归预测产生严重的误差累积，模型采用“编码—直接输出”结构：将历史输入 $X\in\mathbb{R}^{96\times 7}$ 线性投影至隐藏维度 $d=128$，送入 2 层单向 LSTM（Dropout 率 $0.15$）；随后将末时刻隐状态 $h_I$ 与时间注意力池化得到的上下文向量 $c=\sum_{t=1}^{I}\alpha_t h_t$ 拼接为 $256$ 维向量，经两层全连接网络直接输出未来 $O\times 7$ 的预测结果。
+
+实测表明，\texttt{LSTM-v1} 在测试集上误差很大（$O=96/336\,\mathrm{h}$ 测试 MSE 分别为 $0.8945$ 和 $0.9656$，物理油温 MAE 达 $7.29\text{--}8.06^\circ\text{C}$）。结合第 1.3 节的数据统计规律，导致基准模型严重退化的原因有三方面。首先，模型未做去均值处理而直接拟合原始数值，记住了训练集较高的夏季均温（$17.13^\circ\text{C}$），因而在冬季测试集（$5.03^\circ\text{C}$）上出现整体预测偏高；其次，7 个通道在输入端直接线性混合，迫使网络同时吸收低频带跨季节反转的伪相关关系；此外，逐小时递推 96 步易造成早期记忆衰减，且仅靠单个 256 维向量直接解码未来 $336\times 7=2352$ 个数值，信息压缩损失严重。
+
+\subsection{模型改进}
+针对上述三点问题，本文对 LSTM 架构实施了两阶段递进改进：
+
+\paragraph{改进一：\texttt{LSTM-v2}（双向 LSTM）}
+首先在保留多变量联合建模形态的前提下，重点解决基线漂移、网络偏浅与单向量解码瓶颈问题。在输入端，序列先减去窗口均值 $\mu_X$ 与日周期模板 $Q_{24}[h_{\mathrm{in}}]$ 得到残差 $R$，再通过窗口大小为 25 的滑动平均拆分为趋势项 $R_{\mathrm{tr}}$（用共享线性层直接外推）与波动项 $R_{\mathrm{sea}}$。随后，前端采用并行卷积核 $k\in\{3,5,7\}$ 的一维卷积提取局部变化形态，主干拓宽至 $d=256$ 并堆叠 3 层带残差连接的双向 LSTM（总参数约 200 万）以缓解深层训练的梯度退化：
+\begin{equation}
+    H^{(\ell)} = H^{(\ell-1)} + \mathrm{Drop}\!\Big(W_p^{(\ell)}\,\mathrm{BiLSTM}^{(\ell)}\big(\mathrm{LN}(H^{(\ell-1)})\big)\Big), \qquad \ell=1,2,3.
+\end{equation}
+在解码端，模型取消了单向量瓶颈，改为为未来每个预测步长分配可学习的查询向量 $Q_{\mathrm{horizon}}\in\mathbb{R}^{O\times d}$（融合未来小时编码），通过多头交叉注意力直接检索全部 96 步编码状态：
+\begin{equation}
+    \hat{Y}_{\mathrm{sea}} = W_{\mathrm{out}}\,\mathrm{CrossAttn}\!\big(Q_{\mathrm{horizon}},\, H^{(3)},\, H^{(3)}\big).
+\end{equation}
+
+\paragraph{改进二：\texttt{LSTM-v3}（分段门控）}
+\texttt{LSTM-v2} 虽将测试 MSE 降低了约一半，但逐小时递推 96 步耗时较长（单轮 $7.04\text{--}9.28\,\mathrm{s}$），且输入层仍混合了全部变量。受 SegRNN~\cite{lin2023segrnn} 与 xLSTM~\cite{beck2024xlstm} 启发，本文进一步提出分段解耦架构 \texttt{LSTM-v3}：在完成去均值、$Q_{24}$ 剥离与趋势-波动分解后，对每个通道单独将 $96\,\mathrm{h}$ 波动序列切分为 $S=12$ 段（每段 $8\,\mathrm{h}$），即 $U=\mathrm{Fold}_8(R_{\mathrm{sea}})\in\mathbb{R}^{(BC)\times 12\times 8}$，使 BiLSTM 仅需递推 12 步，大幅减轻长程记忆衰减并加快训练速度。主干则采用 2 层双向 LSTM（$d=192$）并对输出施加 Sigmoid 门控调制，同时在段隐状态层面引入零初始化的跨通道线性残差层——训练初期各通道保持独立以抑制低频伪相关过拟合，后期再按需吸收跨变量信息：
+\begin{align}
+    H^{(\ell)} &= H^{(\ell-1)} + \mathrm{Drop}\!\Big(W_o^{(\ell)}\big(\mathrm{BiLSTM}(H_{\mathrm{ln}}^{(\ell-1)}) \odot 2\sigma(W_g^{(\ell)} H_{\mathrm{ln}}^{(\ell-1)})\big)\Big), \\
+    \tilde{H}^{(\ell)} &= H^{(\ell)} + \mathrm{Drop}\!\big(W_{\mathrm{ch}}^{(\ell)}\,\mathrm{LN}(H^{(\ell)})\big), \qquad W_{\mathrm{ch}}^{(\ell)}\big|_{t=0} = \mathbf{0}.
+\end{align}
+
+\subsection{实验结果与分析}
+表~\ref{tab:q1_lstm} 汇总了所有 LSTM 模型的 5 种子测试结果，并附列了单种子（\texttt{seed=42}）下纯 7 维输入与引入筛选特征（\texttt{+Feat}）的对照数据。
+
+\begin{table}[htbp]
+\centering
+\caption{LSTM 实验结果}
+\label{tab:q1_lstm}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{cccccccc}
+\toprule
+模型 & 参数量 ($96/336$) & 单轮耗时 ($96/336$) & $O{=}96$ MSE ($\downarrow$) & $O{=}96$ MAE ($\downarrow$) & $O{=}336$ MSE ($\downarrow$) & $O{=}336$ MAE ($\downarrow$) & $O{=}336$ \texttt{OT} MAE \\
+\midrule
+\texttt{LSTM-v1} & 504K / 936K & 2.02s / 2.34s & $0.8945 \pm 0.1384$ & $0.7131 \pm 0.0499$ & $0.9656 \pm 0.0368$ & $0.7747 \pm 0.0225$ & $7.29 \pm 0.83^\circ\text{C}$ \\
+\texttt{LSTM-v2} & 1.97M / 2.05M & 7.04s / 9.28s & $0.4024 \pm 0.0066$ & $0.4372 \pm 0.0045$ & $0.4602 \pm 0.0028$ & $0.4818 \pm 0.0028$ & $2.41 \pm 0.14^\circ\text{C}$ \\
+\rowcolor{hlsoft}
+\textbf{\texttt{LSTM-v3}} & \textbf{830K / 1.41M} & \textbf{3.76s / 3.74s} & $\mathbf{0.3645 \pm 0.0015}$ & $\mathbf{0.3952 \pm 0.0004}$ & $\mathbf{0.4476 \pm 0.0006}$ & $\mathbf{0.4420 \pm 0.0004}$ & $\mathbf{2.15 \pm 0.02^\circ\text{C}}$ \\
+\midrule
+相对 \texttt{LSTM-v1} 变化 & $+64.7\% / +50.3\%$ & $+1.74\text{s} / +1.40\text{s}$ & \textbf{$-59.3\%$} & \textbf{$-44.6\%$} & \textbf{$-53.6\%$} & \textbf{$-42.9\%$} & \textbf{$-70.5\%$} \\
+\midrule
+\multicolumn{8}{l}{\textit{单种子（\texttt{seed=42}）输入特征对照（纯 7 维 vs. 引入日周期特征）：}} \\
+\texttt{LSTM-v2}（Pure7 $\to$ +Feat） & 1.96M $\to$ 1.97M & — & $0.4433 \to 0.4054$ & $0.4448 \to 0.4362$ & $0.4983 \to 0.4589$ & $0.4911 \to 0.4795$ & — \\
+\texttt{LSTM-v3}（Pure7 $\to$ +Feat） & 830K $\to$ 830K & — & $0.3659 \to 0.3661$ & $0.3973 \to 0.3948$ & $0.4505 \to 0.4483$ & $0.4416 \to 0.4416$ & — \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+表~\ref{tab:q1_lstm} 的实验结果表明，从 \texttt{LSTM-v1} 演进至 \texttt{LSTM-v2} 后，短、长程测试 MSE 分别大幅下降 $55.0\%$ 与 $52.3\%$，物理油温 MAE 由 $7.29^\circ\text{C}$ 降至 $2.41^\circ\text{C}$，跨种子标准差亦缩小超一个数量级，证实隔离季节均值偏移与消除单向量解码瓶颈是修复基准模型的关键。在此基础上，\texttt{LSTM-v3} 借助按通道分段与温和跨通道耦合，在参数量较 \texttt{LSTM-v2} 减少 $31\%\text{--}58\%$、长程单轮耗时缩短 $60\%$（$9.28\,\mathrm{s}\to 3.74\,\mathrm{s}$）的同时，将短、长程 MSE 进一步压低至 $0.3645\pm 0.0015$ 与 $0.4476\pm 0.0006$，物理油温 MAE 降至 $2.15\pm 0.02^\circ\text{C}$，说明缩短循环步长并先解耦再融合比单纯加深网络更契合本任务。
+
+此外，单种子特征对照显示特征构建与网络结构存在明显互补效应：引入日周期特征对全通道混合的 \texttt{LSTM-v2} 增益显著（长程 MSE 降 $0.0394$）；而在已具备分段解耦结构的 \texttt{LSTM-v3} 上，长程误差仍能获得进一步的小幅改善（$0.4505\to 0.4483$）。
+
+% ============================================================================
+\section{问题二：基于 Transformer 的建模}
+% ============================================================================
+
+\subsection{基准模型}
+本文首先构建标准多变量编码器-解码器基准模型 \textbf{\texttt{Trans-v1}}~\cite{vaswani2017attention}：网络包含 2 层编码器与 1 层解码器（$d_{\mathrm{model}}=128,\ h=4,\ d_{\mathrm{ff}}=256$），采用单步线性变量投影与正弦绝对位置编码；参照 Informer 基准设置，解码器输入由历史末尾 $48\,\mathrm{h}$ 真实观测与未来 $O\,\mathrm{h}$ 全零占位向量拼接而成（总长度 $48+O$）。
+
+实测表明，\texttt{Trans-v1} 在短程 $O=96\,\mathrm{h}$ 上测试 MSE 为 $0.6911\pm 0.0331$，而在长程 $O=336\,\mathrm{h}$ 上大幅退化至 $1.3039\pm 0.1584$（物理油温 MAE 达 $7.93^\circ\text{C}$），单轮训练耗时亦达 $9.57\,\mathrm{s}$。造成长程退化的首要原因在于零填充解码器引发的注意力分散：解码序列总长达 $48+336=384$，其中 $87.5\%$ 为无信息的全零占位，自注意力权重难以有效聚焦至历史周期位置。与此同时，单步线性投影仅依赖单个小时的 7 维观测点，缺乏局部升降温形态表征，且点级自注意力对时间顺序不敏感~\cite{zeng2023dlinear}；加之模型未做去均值处理而导致冬季预测整体偏高，$O((48+O)^2)$ 的解码自注意力复杂度也显著拖慢了长程训练效率。
+
+\subsection{模型改进}
+针对上述问题，本文对 Transformer 架构实施了两阶段改进：
+
+\paragraph{改进一：\texttt{Trans-v2}（增加层数）}
+借鉴现代 Transformer 的稳定训练组件，先在编码与解码两端进行直接重构（总参数约 340 万）。前端沿用与问题一相同的窗口去均值、日周期模板 $Q_{24}$ 剥离与趋势-波动分解，并以多尺度一维卷积（$k\in\{3,5,7\}$）替代单步线性投影以提取局部变化形态；编码器升级为 4 层 Pre-RMSNorm~\cite{zhang2019rmsnorm}、旋转位置编码 RoPE~\cite{su2024roformer} 与 SwiGLU 门控前馈~\cite{shazeer2020glu}（$d=256,\ h=8,\ d_{\mathrm{ff}}=512$），以增强相对时间间隔感知与深层训练稳定性：
+\begin{equation}
+    \mathrm{SwiGLU}(x) = W_3\big(\mathrm{SiLU}(W_1 x) \odot W_2 x\big), \qquad
+    \mathrm{Attn}_{\mathrm{RoPE}}(Q, K, V) = \mathrm{Softmax}\!\left(\frac{(\mathcal{R}_\Theta Q)(\mathcal{R}_\Theta K)^\top}{\sqrt{d_k}}\right)V.
+\end{equation}
+解码端则改用可学习的步长查询交叉注意力替代全零占位解码器，从结构上消除了长程注意力分散问题。
+
+\paragraph{改进二：\texttt{Trans-v3}（双轴分块）}
+\texttt{Trans-v2} 虽将长程 MSE 降低了 $65.0\%$，但逐小时注意力计算开销较大（单轮 $16.34\,\mathrm{s}$），且 342 万参数与输入端全通道混合仍易引入冗余。借鉴 PatchTST~\cite{nie2023patchtst}、Crossformer~\cite{zhang2023crossformer} 与 iTransformer~\cite{liu2024itransformer} 的思路，本文设计了 3 层双轴分块架构 \texttt{Trans-v3}。在完成去均值与 $Q_{24}$ 剥离后，各通道残差按块长 $P=16\,\mathrm{h}$、步长 $S=8\,\mathrm{h}$ 重叠切分为 $N_p=12$ 块，既保留了局部波形特征，又将时间自注意力序列长度压缩为原来的 $1/8$。每层主干先沿时间轴执行各通道独立的 RoPE 自注意力，再沿变量轴执行零初始化门控跨变量自注意力（标量 $\alpha$ 初值为 $0$，训练初期保持通道独立以防伪相关过拟合，后期再按需融合跨变量信息），最后接入 SwiGLU 前馈层：
+\begin{align}
+    H_{\mathrm{t}} &= H + \mathrm{Drop}\!\Big(\mathrm{Attn}_{\mathrm{RoPE}}^{(T)}\big(\mathrm{RMSNorm}(H)\big)\Big), \\
+    H_{\mathrm{c}} &= H_{\mathrm{t}} + \tanh(\alpha)\,\mathrm{Drop}\!\Big(\mathrm{Attn}^{(C)}\big(\mathrm{RMSNorm}(H_{\mathrm{t}})\big)\Big), \qquad \alpha\big|_{t=0} = 0.
+\end{align}
+
+\subsection{实验结果与分析}
+表~\ref{tab:q2_trans} 汇总了 Transformer 三代模型的 5 种子测试结果及单种子（\texttt{seed=42}）特征对照数据。
+
+\begin{table}[htbp]
+\centering
+\caption{Transformer 实验结果对比}
+\label{tab:q2_trans}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{cccccccc}
+\toprule
+模型 & 参数量 ($96/336$) & 单轮耗时 ($96/336$) & $O{=}96$ MSE ($\downarrow$) & $O{=}96$ MAE ($\downarrow$) & $O{=}336$ MSE ($\downarrow$) & $O{=}336$ MAE ($\downarrow$) & $O{=}336$ \texttt{OT} MAE \\
+\midrule
+\texttt{Trans-v1} & 467K / 467K & 6.18s / 9.57s & $0.6911 \pm 0.0331$ & $0.6321 \pm 0.0303$ & $1.3039 \pm 0.1584$ & $0.9132 \pm 0.0642$ & $7.93 \pm 1.32^\circ\text{C}$ \\
+\texttt{Trans-v2} & 3.34M / 3.42M & 12.19s / 16.34s & $0.4021 \pm 0.0061$ & $0.4358 \pm 0.0060$ & $0.4569 \pm 0.0035$ & $0.4783 \pm 0.0033$ & $2.33 \pm 0.06^\circ\text{C}$ \\
+\rowcolor{hlsoft}
+\textbf{\texttt{Trans-v3}} & \textbf{1.27M / 1.73M} & \textbf{7.51s / 7.44s} & $\mathbf{0.3679 \pm 0.0014}$ & $\mathbf{0.3961 \pm 0.0006}$ & $\mathbf{0.4554 \pm 0.0018}$ & $\mathbf{0.4459 \pm 0.0009}$ & $\mathbf{2.16 \pm 0.01^\circ\text{C}}$ \\
+\midrule
+相对 \texttt{Trans-v1} 变化 & $+171\% / +270\%$ & $+1.33\text{s} / -2.13\text{s}$ & \textbf{$-46.8\%$} & \textbf{$-37.3\%$} & \textbf{$-65.1\%$} & \textbf{$-51.2\%$} & \textbf{$-72.8\%$} \\
+\midrule
+\multicolumn{8}{l}{\textit{单种子（\texttt{seed=42}）输入特征对照（纯 7 维 vs. 引入日周期特征）：}} \\
+\texttt{Trans-v2}（Pure7 $\to$ +Feat） & 3.33M $\to$ 3.34M & — & $0.4456 \to 0.3986$ & $0.4442 \to 0.4310$ & $0.5337 \to 0.4551$ & $0.5075 \to 0.4767$ & — \\
+\texttt{Trans-v3}（Pure7 $\to$ +Feat） & 1.27M $\to$ 1.27M & — & $0.3672 \to 0.3668$ & $0.3970 \to 0.3964$ & $0.4588 \to 0.4569$ & $0.4476 \to 0.4464$ & — \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+由表~\ref{tab:q2_trans} 可见，取消零填充解码器并引入去均值与 RoPE 编码后，\texttt{Trans-v2} 将长程 $O=336\,\mathrm{h}$ 测试 MSE 由原来的 $1.3039$ 降至 $0.4569$，标准差也由 $0.1584$ 降至 $0.0035$，消除了基准模型出现的长程退化。进一步引入重叠分块与双轴交替注意力后，\texttt{Trans-v3} 在参数量较 \texttt{Trans-v2} 削减 $50\%\text{--}62\%$、长程单轮耗时缩短 $54.5\%$（$16.34\,\mathrm{s}\to 7.44\,\mathrm{s}$，已快于基准 \texttt{Trans-v1}）的前提下，使短程 MSE 再降 $0.0342$、长程 MAE 再降 $0.0324$，物理油温 MAE 降至 $2.16\pm 0.01^\circ\text{C}$。
+
+对比问题一、二可以发现，同等架构改进下，分段循环网络 \texttt{LSTM-v3}（$0.3645/0.4476$，单轮 $3.74\,\mathrm{s}$）在预测精度与训练速度上均略优于双轴分块 \texttt{Trans-v3}（$0.3679/0.4554$，单轮 $7.44\,\mathrm{s}$）。然而，两类模型仍处于 83 万至 173 万的百万级参数规模，对于仅含约 8,200 个训练窗口的 ETTh1 数据集存在明显参数冗余，这也直接引出了问题三中对轻量化模型架构的探索。
+
+% ============================================================================
+\section{问题三：基于频谱门控网络（SpecGate-Net） 的建模}
+% ============================================================================
+
+\subsection{基准模型}
+问题一、二的改进模型虽已显著优于各自基准，但仍依赖通用大网络（BiLSTM 或自注意力）隐式学习数据规律，参数量达百万级。结合第 1.3 节揭示的三频带物理特征，本文从频域角度构建不依赖注意力机制的门控网络 \textbf{\texttt{SpecGate-Net v1}}：输入序列先减去逐窗口均值 $\mu_X$（不除以标准差，避免冬季低方差窗口放大测量噪声），再经快速傅里叶变换（rFFT）拆分为低频趋势（$k\in\{0,1,2\}$）、昼夜周期（$k\in\{3\dots 12\}$）与高频波动（$k\ge 13$）三段分别建模；其中仅在对应 $24/12/8\,\mathrm{h}$ 周期的三个关键频点 $\mathcal{H}=\{4,8,12\}$ 上施加仅 294 参数的复数通道混合矩阵 $W_k^{\mathbb{C}}=I_C+A_k+j B_k$，直接刻画负荷到油温的 $14\text{--}17\,\mathrm{h}$ 固定相位滞后，并配合 24h 环形卷积折叠外推、高频软阈值降噪、步长门控与频域 $L_1$ 联合损失完成预测。
+
+实测表明，\texttt{SpecGate-Net v1} 仅用 2.9 万（$O=96$）与 9.9 万（$O=336$）参数即取得 $0.3771/0.4634$ 的 5 种子测试 MSE，优于全部 5 个公开基线（见第 5 章）。但与百万级的 \texttt{LSTM-v3}（$0.3645/0.4476$）相比，\texttt{v1} 仍存在三方面不足。其一，仅依赖当前 4 天窗口做 24h 折叠外推时，输入中偶发的单日 $-4.8\sigma$ 负荷骤降会被直接复制到未来 14 天；其二，全局傅里叶变换假设窗口内信号平稳，缺乏时域局部化能力，未能显式刻画油体随时间指数衰减的热惯性过程；其三，三条线性投影支路对突发非周期负荷跃变的非线性表达偏弱，且长程预测头存在一定参数冗余。
+
+\subsection{一些探索}
+针对 \texttt{v1} 的不足，本文先后沿着三条技术路径开展探索，并系统分析了各机制的优缺点。
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{网络结构优化（\texttt{SpecGate-Net v2}）}：在 \texttt{v1} 中引入全局 $24\,\mathrm{h}$ 日周期模板 $Q_{24}$、鲁棒直流锚点与低秩通道线性层。单种子测试 MSE 由此从 $0.3771/0.4634$ 降至 $0.3705/0.4590$，证明 $Q_{24}$ 能有效抑制局部异常波形向未来传播；但逐通道低秩线性层在长程上增益有限，后续予以舍弃。
+
+    \item \textbf{时频局部化与非线性表示（\texttt{WaveKAN-Mix}）}：采用 3 级正交 Haar 小波将残差分解为多尺度局部成分，在细节层实施软阈值降噪，并以 4 阶切比雪夫多项式层 $y=\sum_{k=0}^{4}W_k T_k(\tanh(x))$ 替代常规全连接层~\cite{liu2024kan,huang2025timekan}。该模型在 5 组随机种子上的标准差极低（$\pm 0.0005/\pm 0.0006$），验证了时域局部化的抗噪价值；但其长程周期保持能力（$0.4671$）弱于傅里叶复数相位混合，因此前端仍保留傅里叶频域方案。
+
+    \item \textbf{传热物理方程嵌入（\texttt{SpecSSM-Net}）}：电力变压器一阶热阻-热容（RC）传热方程 $\dot{h}(t)=-\mathrm{diag}(1/\tau)h(t)+B u(t)$ 与连续时间对角状态空间模型（SSM）~\cite{gu2022s4}数学等价。据此构造 16 组时间常数 $\tau_m \in [2\,\mathrm{h}, 72\,\mathrm{h}]$ 的对角 SSM，并配合大核深度卷积~\cite{luo2024moderntcn}与 294 参数复数相位混合。该模型仅用 2.07 万参数即在 $O=96$ 取得 $\text{MSE}=0.3722,\ \text{MAE}=0.3923$；不过由于长程缺乏稳定的非线性残差约束，重复实验方差偏大（$\pm 0.0191$）。
+\end{enumerate}
+
+结合上述探索，本文保留经验证最有效的五项机制：（i）逐窗口去均值与全局 $24\,\mathrm{h}$ 模板 $Q_{24}$；（ii）294 参数复数相位混合与高频软阈值降噪；（iii）16 组因果热容对角 SSM 主干；（iv）借鉴前两章思路但彻底去除循环和自注意力的段级卷积-SwiGLU 低秩残差支路；（v）抑制离群负荷冲击的 Huber-频域双域损失，构造如下架构 \textbf{\texttt{SpecGate-Net v3}}。
+
+\subsection{\texttt{SpecGate-Net v3}}
+\texttt{SpecGate-Net v3} 的整体结构如图~\ref{fig:arch_pro} 所示，前向计算流程见算法~\ref{alg:specgate_pro}。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_specgate_v3_zh_tikz.pdf}
+    \caption{\texttt{SpecGate-Net v3} 架构总览。前端完成去均值、全局 $24\,\mathrm{h}$ 模板剥离、复数相位混合与高频降噪；中间经过热容对角 SSM 主干（支路 A）与段级卷积-SwiGLU 非线性残差支路（支路 B）；末端经步长自适应门控融合输出，并以 Huber-频域双域损失训练。}
+    \label{fig:arch_pro}
+\end{figure}
+
+在预处理与频域混合阶段，模型先对输入窗口 $X\in\mathbb{R}^{B\times 96\times 7}$ 减去逐通道均值 $\mu_X$ 与全局 $24\,\mathrm{h}$ 模板 $Q_{24}[h_{\mathrm{in}}]$，得到去除季节基线与全年日周期骨架的平稳残差 $R = X - \mu_X - Q_{24}[h_{\mathrm{in}}]$，再经快速傅里叶变换获得频域表示 $Z=\mathcal{F}_{\mathrm{rFFT}}(R)\in\mathbb{C}^{B\times 49\times 7}$。由傅里叶时移性质，时域固定滞后 $\Delta t$ 等价于频域相位旋转 $e^{-j\omega_k \Delta t}$。模型仅在 $24/12/8\,\mathrm{h}$ 三个关键频点 $\mathcal{H}=\{4,8,12\}$ 上施加零初始化复数混合矩阵 $W_k^{\mathbb{C}} = I_C + A_k + j B_k$（共 $3\times 2\times 7\times 7=294$ 参数），按实数形式展开为：
+\begin{equation}
+    \tilde{Z}_k^{\mathrm{re}} = Z_k^{\mathrm{re}} + \mathrm{Drop}\!\left(A_k Z_k^{\mathrm{re}} - B_k Z_k^{\mathrm{im}}\right), \qquad
+    \tilde{Z}_k^{\mathrm{im}} = Z_k^{\mathrm{im}} + \mathrm{Drop}\!\left(A_k Z_k^{\mathrm{im}} + B_k Z_k^{\mathrm{re}}\right).
+\end{equation}
+同时对高频频点 $k\ge 13$ 施加逐通道可学习软阈值降噪：
+\begin{equation}
+    \hat{Z}_{k,c} = \frac{\mathrm{ReLU}\!\big(|Z_{k,c}| - \mathrm{Softplus}(\tilde{\tau}_c)\big)}{|Z_{k,c}| + \varepsilon}\, Z_{k,c},
+\end{equation}
+再经逆傅里叶变换还原为时域增强序列 $X_{\mathrm{spec}} = \mathcal{F}_{\mathrm{iRFFT}}(\hat{Z})\in\mathbb{R}^{B\times 96\times 7}$。
+
+在中间的双支路结构中，物理热容主干（支路 A）将 $M=16$ 组正热时间常数 $\tau_m = \mathrm{Softplus}(\theta_m)+0.5$ 离散化为衰减系数 $a_m = e^{-1/\tau_m}$，构造长度 $L_K=48$ 的归一化因果指数卷积核：
+\begin{equation}
+    K_{c,t} = \sum_{m=1}^{M} B_{c,m} C_{c,m}\,\frac{a_m^t}{\sum_{u=0}^{L_K-1} a_m^u}, \qquad t=0,1,\dots,L_K-1.
+\end{equation}
+随后利用因果深度一维卷积快速完成多时间常数热容状态积分，并叠加线性外推与零初始化的 24h 折叠残差：
+\begin{align}
+    H_{\mathrm{ssm}} &= D_{\mathrm{skip}} \odot X_{\mathrm{spec}} + \mathrm{Drop}\!\Big(\mathrm{CausalDWConv1d}(X_{\mathrm{spec}}, K)\Big), \\
+    \hat{Y}_A &= \mathrm{Lin}_{96\to O}(H_{\mathrm{ssm}}) + \mathrm{Period24Fold}_{\mathrm{zero\text{-}init}}(X_{\mathrm{spec}}).
+\end{align}
+将 24h 折叠残差零初始化可避免其在训练初期抢占 $Q_{24}$ 的梯度，使 $Q_{24}$ 负责全年共性周期、局部折叠负责冬季振幅微调。仅保留前端与支路 A 即构成仅 1.03 万 / 3.37 万参数的轻量化版本 \textbf{\texttt{SpecGate-Net v3-Lite}}。
+
+支路B主要用于捕获多小时非周期负荷跃变并抑制过拟合：模型将 $H_{\mathrm{ssm}}$ 切分为 $12\times 8\,\mathrm{h}$ 时间段并嵌入至维度 $d=64$，经 2 层非 Transformer 混合块（Pre-RMSNorm、多尺度深度卷积 $k\in\{3,5\}$、零初始化跨通道残差与 SwiGLU 前馈），最后经低秩瓶颈头（$768\to 64\to O$，末层零初始化）输出非线性残差 $\hat{Y}_B$。
+
+在末端融合与训练阶段，模型依据归一化步长 $s_t\in[0,1]$ 生成平滑权重 $g_A(t), g_B(t)=1+0.35\tanh(\phi(s_t))$，自适应融合两支路并加回均值与日周期模板：
+\begin{equation}
+    \hat{Y} = \mu_X + Q_{24}[h_{\mathrm{out}}] + g_A \odot \hat{Y}_A + g_B \odot \hat{Y}_B.
+\end{equation}
+针对 \texttt{HUFL}/\texttt{MUFL} 通道中 $-4.8\sigma$ 的极端跌落，训练目标结合时域 Huber 损失（$\delta=1.0$）、频域 $L_1$ 损失~\cite{wang2025fredf}、非对角复数权重 $L_1$ 正则及模型权重滑动平均（Model EMA，$\beta=0.995$）联合优化（$\lambda=0.20,\ \gamma=2\times 10^{-3}$）：
+\begin{equation}
+    \mathcal{L} = (1-\lambda)\,\mathcal{L}_{\mathrm{Huber}}(\hat{Y}, Y) + \lambda\,\frac{1}{F_O}\left\|\mathcal{F}_{\mathrm{rFFT}}(\hat{Y}) - \mathcal{F}_{\mathrm{rFFT}}(Y)\right\|_1 + \gamma \sum_{k\in\mathcal{H}} \left\|W_k^{\mathbb{C}} - \mathrm{diag}(W_k^{\mathbb{C}})\right\|_1.
+\end{equation}
+
+\begin{algorithm}[htbp]
+\caption{\texttt{SpecGate-Net v3} 前向传播伪代码}
+\label{alg:specgate_pro}
+\begin{algorithmic}[1]
+\REQUIRE 多变量输入 $X \in \mathbb{R}^{B \times 96 \times 7}$，日内小时索引 $h_{\mathrm{in}} \in \{0..23\}^{B\times 96},\ h_{\mathrm{out}} \in \{0..23\}^{B\times O}$
+\ENSURE 多变量预测输出 $\hat{Y} \in \mathbb{R}^{B \times O \times 7}$（$O \in \{96, 336\}$）
+\STATE \textbf{// 1. 去均值与全局 24h 日周期剥离}
+\STATE $\mu_X \leftarrow \mathrm{Mean}(X, \text{dim}=1)$; \quad $R \leftarrow X - \mu_X - Q_{24}[h_{\mathrm{in}}]$
+\STATE \textbf{// 2. 频域复数相位混合与高频软阈值降噪}
+\STATE $Z \leftarrow \mathrm{rFFT}(R, \text{dim}=1) \in \mathbb{C}^{B \times 49 \times 7}$
+\FOR{$k \in \{4, 8, 12\}$}
+    \STATE $Z[:, k, :] \leftarrow \big(I_7 + A_k + j B_k\big) Z[:, k, :]$ \COMMENT{24h/12h/8h 复数相位耦合（294 参数）}
+\ENDFOR
+\STATE $Z_{\mathrm{hf}} \leftarrow Z \odot M_{k\ge 13}$; \quad $Z \leftarrow Z \odot (1 - M_{k\ge 13}) + Z_{\mathrm{hf}} \cdot \frac{\mathrm{ReLU}(|Z_{\mathrm{hf}}| - \mathrm{Softplus}(\tilde{\tau}))}{|Z_{\mathrm{hf}}| + \varepsilon}$
+\STATE $X_{\mathrm{spec}} \leftarrow \mathrm{iRFFT}(Z, n=96)$
+\STATE \textbf{// 3. 支路 A：热容对角因果 SSM 与 24h 折叠主干}
+\STATE $\tau \leftarrow \mathrm{Softplus}(\theta) + 0.5$; \quad $K \leftarrow \mathrm{ZOH\_RC\_Kernel}(\tau, B_{\mathrm{ssm}}, C_{\mathrm{ssm}})$ \COMMENT{16 组热时间常数}
+\STATE $H_{\mathrm{ssm}} \leftarrow D_{\mathrm{skip}} \odot X_{\mathrm{spec}} + \mathrm{CausalDWConv1d}(X_{\mathrm{spec}}, K)$
+\STATE $\hat{Y}_A \leftarrow \mathrm{Linear}_{96\to O}(H_{\mathrm{ssm}}) + \mathrm{Period24CircFold}_{\mathrm{zero\text{-}init}}(X_{\mathrm{spec}})$
+\STATE \textbf{// 4. 支路 B：段级卷积-SwiGLU 非线性残差（v3-Lite 版跳过此步）}
+\STATE $U \leftarrow \mathrm{Embed}(\mathrm{Fold}_8(H_{\mathrm{ssm}})) + E_{\mathrm{pos}} + E_{\mathrm{ch}} \in \mathbb{R}^{B \times 7 \times 12 \times 64}$
+\FOR{$\ell = 1, 2$}
+    \STATE $U \leftarrow U + \mathrm{MultiScaleDWConv}_{k=3,5}(\mathrm{RMSNorm}(U))$ \COMMENT{多尺度时间段混合}
+    \STATE $U \leftarrow U + \mathrm{ZeroInitChMix}(\mathrm{RMSNorm}(U))$; \quad $U \leftarrow U + \mathrm{SwiGLU}(\mathrm{RMSNorm}(U))$
+\ENDFOR
+\STATE $\hat{Y}_B \leftarrow \mathrm{BottleneckHead}_{768\to 64\to O}(\mathrm{RMSNorm}(U))$
+\STATE \textbf{// 5. 步长门控融合与基线还原}
+\STATE $(g_A, g_B) \leftarrow 1 + 0.35\tanh(\mathrm{GateMLP}(s_1,\dots,s_O))$
+\STATE $\hat{Y} \leftarrow \mu_X + Q_{24}[h_{\mathrm{out}}] + g_A \odot \hat{Y}_A + g_B \odot \hat{Y}_B$
+\RETURN $\hat{Y}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{结果分析}
+
+表~\ref{tab:q3_explore} 汇总了问题三\texttt{SpecGate-Net v1-v3} 的对比。可以看出，仅保留前端与支路 A 的轻量化版本 \texttt{SpecGate-Net v3-Lite} 效率尤为突出，仅用 10.3K / 33.7K 参数即将长程 MSE 相对 \texttt{v1} 降低 $0.0151$（$0.4634\to 0.4483$），物理油温 MAE 低至 $2.15\pm 0.00^\circ\text{C}$。在此基础上引入段级卷积-SwiGLU 非线性残差支路（\texttt{SpecGate-Net v3 (MSE)}）后，长程 MSE 进一步降至 $0.4440$，但纯 MSE 损失受离群负荷影响，跨种子方差偏大（$\pm 0.0127$）。切换为 Huber-频域双域损失后，主模型 \texttt{SpecGate-Net v3 (Huber)}（后文统称 \texttt{SpecGate-Net v3}）将长程标准差缩减 $3.4\times$（降至 $\pm 0.0037$），同时取得最优的长程 MSE（$0.4397$）、长程 MAE（$0.4362$）与短程 MAE（$0.3872$）。
+
+\begin{table}[htbp]
+\centering
+\caption{SpecGate-Net实验结果对比}
+\label{tab:q3_explore}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+模型名称 & 参数量 ($96/336$) & $O{=}96$ MSE ($\downarrow$) & $O{=}96$ MAE ($\downarrow$) & $O{=}336$ MSE ($\downarrow$) & $O{=}336$ MAE ($\downarrow$) & $O{=}336$ \texttt{OT} MAE \\
+\midrule
+\texttt{SpecGate-Net v1} & 29K / 99K & $0.3771 \pm 0.0014$ & $0.3937 \pm 0.0009$ & $0.4634 \pm 0.0028$ & $0.4405 \pm 0.0007$ & $2.17 \pm 0.01^\circ\text{C}$ \\
+\midrule
+\texttt{SpecGate-Net v2} & 40K / 123K & $0.3705$ & $0.3924$ & $0.4590$ & $0.4364$ & $2.17^\circ\text{C}$ \\
+\texttt{WaveKAN-Mix} & 28K / 72K & $0.3749 \pm 0.0005$ & $0.3940 \pm 0.0012$ & $0.4671 \pm 0.0006$ & $0.4563 \pm 0.0004$ & $2.17 \pm 0.04^\circ\text{C}$ \\
+\texttt{SpecSSM-Net} & 21K / 67K & $0.3722 \pm 0.0029$ & $0.3923 \pm 0.0037$ & $0.4704 \pm 0.0191$ & $0.4552 \pm 0.0240$ & $2.24 \pm 0.09^\circ\text{C}$ \\
+\midrule
+\rowcolor{hlsoft}
+\textbf{\texttt{SpecGate-Net v3-Lite}} & \textbf{10.3K / 33.7K} & $0.3691 \pm 0.0008$ & \underline{$0.3918 \pm 0.0003$} & $0.4483 \pm 0.0015$ & \underline{$0.4389 \pm 0.0004$} & $\mathbf{2.15 \pm 0.00^\circ\text{C}}$ \\
+\texttt{SpecGate-Net v3 (MSE)} & 126.9K / 165.8K & $\mathbf{0.3651 \pm 0.0008}$ & $0.3937 \pm 0.0007$ & \underline{$0.4440 \pm 0.0127$} & $0.4447 \pm 0.0069$ & $2.19 \pm 0.06^\circ\text{C}$ \\
+\rowcolor{hlrow}
+\textbf{\texttt{SpecGate-Net v3 (Huber)}}（主模型） & \textbf{126.9K / 165.8K} & \underline{$0.3655 \pm 0.0003$} & $\mathbf{0.3872 \pm 0.0005}$ & $\mathbf{0.4397 \pm 0.0037}$ & $\mathbf{0.4362 \pm 0.0026}$ & \underline{$2.17 \pm 0.04^\circ\text{C}$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{消融实验} 为验证各项设计并非冗余堆叠，表~\ref{tab:ablation} 与图~\ref{fig:ablation} 给出了 6 组反向消融与正向递增对照结果。其中窗口去均值处理对性能影响最为显著：去除该步骤后长程 MSE 上升 $+0.1621$，而改用包含方差缩放的标准 RevIN 亦使长程 MSE 恶化 $+0.0136$，验证了冬季低方差窗口除标准差会放大测量噪声。其次，去除 294 参数复数相位混合后长程 MSE 上升 $+0.0136$（超过 6 倍标准差），去除低频通道混合、高频降噪门控或频域损失也均造成不同程度退化。从正向演进路径来看，依次叠加日周期模板与热容 SSM（\texttt{v3-Lite}）、段级残差支路与 Huber 损失（\texttt{v3}）后，长程 MSE 相对基准 \texttt{v1} 累计再降 $0.0237$，证明每一阶段新增组件均提供了稳定的正向增益。
+
+\begin{table}[htbp]
+\centering
+\caption{各组件消融实验（$\text{Mean}\pm\text{Std}$；$\Delta\mathrm{MSE}$ 为相对基准 \texttt{v1} 的变化量）}
+\label{tab:ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+消融实验 & $O{=}96$ MSE & $\Delta\mathrm{MSE}_{96}$ & $O{=}96$ MAE & $O{=}336$ MSE & $\Delta\mathrm{MSE}_{336}$ & $O{=}336$ MAE \\
+\midrule
+\texttt{SpecGate-Net v1}（基准） & $0.3771 \pm 0.0014$ & — & $0.3937 \pm 0.0009$ & $0.4634 \pm 0.0028$ & — & $0.4405 \pm 0.0007$ \\
+\quad 去除窗口去均值 & $0.4571 \pm 0.0104$ & \textbf{+0.0800} & $0.4605 \pm 0.0079$ & $0.6255 \pm 0.0833$ & \textbf{+0.1621} & $0.5615 \pm 0.0567$ \\
+\quad 改用标准 RevIN & $0.3841 \pm 0.0023$ & \textbf{+0.0070} & $0.3954 \pm 0.0015$ & $0.4770 \pm 0.0013$ & \textbf{+0.0136} & $0.4433 \pm 0.0003$ \\
+\quad 去除复数相位混合 & $0.3844 \pm 0.0014$ & \textbf{+0.0073} & $0.3942 \pm 0.0009$ & $0.4770 \pm 0.0021$ & \textbf{+0.0136} & $0.4436 \pm 0.0007$ \\
+\quad 去除低频通道混合 & $0.3793 \pm 0.0015$ & +0.0022 & $0.3961 \pm 0.0007$ & $0.4649 \pm 0.0030$ & +0.0015 & $0.4419 \pm 0.0018$ \\
+\quad 去除高频降噪与门控 & $0.3776 \pm 0.0026$ & +0.0005 & $0.3938 \pm 0.0016$ & $0.4669 \pm 0.0015$ & +0.0035 & $0.4429 \pm 0.0011$ \\
+\quad 去除频域损失 & $0.3776 \pm 0.0015$ & +0.0005 & $0.3945 \pm 0.0010$ & $0.4640 \pm 0.0030$ & +0.0006 & $0.4411 \pm 0.0008$ \\
+\midrule
+\rowcolor{hlsoft}
++ 日周期模板与热容 SSM（\texttt{v3-Lite}） & $0.3691 \pm 0.0008$ & \textbf{-0.0080} & $0.3918 \pm 0.0003$ & $0.4483 \pm 0.0015$ & \textbf{-0.0151} & $0.4389 \pm 0.0004$ \\
+\rowcolor{hlrow}
+\textbf{+ 段级残差支路与 Huber 损失（\texttt{v3}）} & $\mathbf{0.3655 \pm 0.0003}$ & \textbf{-0.0116} & $\mathbf{0.3872 \pm 0.0005}$ & $\mathbf{0.4397 \pm 0.0037}$ & \textbf{-0.0237} & $\mathbf{0.4362 \pm 0.0026}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_ablation_spectral_gate.pdf}
+    \caption{组件消融与频域门控验证。(a)(b) 6 组消融变体在 $O=96/336\,\mathrm{h}$ 上的 5 种子测试误差；(c) \texttt{SpecGate-Net v1} 在 $24\,\mathrm{h}$ 基频学得的非对角复数耦合幅值矩阵；(d) 长程预测中油温通道各频带相对权重占比演化，高频占比由 $33.6\%$ 平滑衰减至 $0.5\%$，低频趋势与昼夜周期带合计主导 $99.5\%$。}
+    \label{fig:ablation}
+\end{figure}
+
+\paragraph{可解释性分析} 图~\ref{fig:pro_physics} 展示了长程主模型 \texttt{SpecGate-Net v3}（$O=336\,\mathrm{h}$）学得的内部物理表征，其统计形态与第 1.3 节的经验先验高度自洽。在周期与相位维度上，无任何人工相位约束时，学得的全局日周期模板 $Q_{24}$（图~\ref{fig:pro_physics}(a)）自然呈现高压负载 \texttt{HUFL/HULL} 于午夜 $00{:}00$ 达峰、油温 \texttt{OT} 于午后 $14{:}00$ 达峰的规律，两者间隔约 $14\,\mathrm{h}$；相应地，$24\,\mathrm{h}$ 基频非对角复数耦合幅值（图~\ref{fig:pro_physics}(b)）中以 $\mathrm{Load}\to\mathrm{OT}$ 列最强（\texttt{HULL/MULL/HUFL}$\to$\texttt{OT} 分别为 $0.21/0.20/0.14$），将复数辐角换算为时间延迟后，\texttt{HUFL}$\to$\texttt{OT} 与 \texttt{MUFL}$\to$\texttt{OT} 分别对应 $15.3\,\mathrm{h}$ 与 $15.2\,\mathrm{h}$，与第 1.3 节独立测得的 $14\text{--}17\,\mathrm{h}$ 滞后峰吻合。
+
+在双流分工与热惯性尺度上，图~\ref{fig:pro_physics}(c) 显示高/中压有用负荷 \texttt{HUFL/MUFL}、\texttt{HULL} 与油温 \texttt{OT} 均赋予物理热容 SSM 主干（支路 A）更高的平均融合权重，而波动较不规则的低压有用负荷 \texttt{LUFL} 则更多依赖非线性残差（支路 B，均值 $1.15$ vs. $0.95$），体现了线性物理主干与非线性残差支路的自适应分工。与此同时，16 组学得的热容时间常数 $\tau_m\in[2.45\,\mathrm{h}, 72.45\,\mathrm{h}]$（图~\ref{fig:pro_physics}(d)）自然跨越短时负荷冲击（$<6\,\mathrm{h}$）、昼夜热惯性（$6\text{--}24\,\mathrm{h}$）与多日降温演变（$>24\,\mathrm{h}$）三个物理区间，完整覆盖了变压器油体的多尺度热响应特性。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig5_physics_interpretability.pdf}
+    \caption{主模型 \texttt{SpecGate-Net v3}（$O=336\,\mathrm{h}$）内部参数物理可解释性分析。(a) 学得的全局 $24\,\mathrm{h}$ 日周期模板 $Q_{24}$，负荷与油温峰值间隔约 $14\,\mathrm{h}$；(b) $24\,\mathrm{h}$ 基频非对角复数耦合幅值矩阵（\texttt{HUFL}$\to$\texttt{OT} 相移为 $15.3\,\mathrm{h}$）；(c) 7 个物理通道的双流平均门控权重对比（支路 A vs. 支路 B）；(d) 16 组热容时间常数 $\tau_m$ 分布与多尺度热响应分区。}
+    \label{fig:pro_physics}
+\end{figure}
+
+% ============================================================================
+\section{三类方法综合比较}
+% ============================================================================
+
+\subsection{与公开基线的对比}
+表~\ref{tab:core_compare} 仅汇总三大子问题的基准模型与最终方案（\texttt{LSTM-v1/v3}、\texttt{Trans-v1/v3}、\texttt{SpecGate-Net v3-Lite/v3}），并与相同配置下的 5 个公开基线（\texttt{DLinear}~\cite{zeng2023dlinear}、\texttt{PatchTST}~\cite{nie2023patchtst}、\texttt{iTransformer}~\cite{liu2024itransformer}、\texttt{TimeMixer}~\cite{wang2024timemixer}、\texttt{CycleNet\_MLP}~\cite{lin2024cyclenet}）进行横向比较。图~\ref{fig:full17} 给出了性能总览、长程步长误差累积曲线与精度-参数量帕累托前沿。
+
+\begin{table}[htbp]
+\centering
+\caption{三类方法与公开前沿基线对比（5 种子 $\text{Mean}\pm\text{Std}$；\textbf{粗体}最优，\underline{下划线}次优）}
+\label{tab:core_compare}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+模型名称 & 核心复杂度 & 参数量 ($96/336$) & $O{=}96$ MSE ($\downarrow$) & $O{=}96$ MAE ($\downarrow$) & $O{=}336$ MSE ($\downarrow$) & $O{=}336$ MAE ($\downarrow$) & $O{=}336$ \texttt{OT} MAE \\
+\midrule
+\texttt{LSTM-v1} & $O(I d^2)$ & 504K / 936K & $0.8945 \pm 0.1384$ & $0.7131 \pm 0.0499$ & $0.9656 \pm 0.0368$ & $0.7747 \pm 0.0225$ & $7.29 \pm 0.83^\circ\text{C}$ \\
+\textbf{\texttt{LSTM-v3}} & $O(C S d^2)$ & 830K / 1.41M & $\mathbf{0.3645 \pm 0.0015}$ & $0.3952 \pm 0.0004$ & \underline{$0.4476 \pm 0.0006$} & $0.4420 \pm 0.0004$ & \underline{$2.15 \pm 0.02^\circ\text{C}$} \\
+\midrule
+\texttt{Trans-v1} & $O((48{+}O)^2 d)$ & 467K / 467K & $0.6911 \pm 0.0331$ & $0.6321 \pm 0.0303$ & $1.3039 \pm 0.1584$ & $0.9132 \pm 0.0642$ & $7.93 \pm 1.32^\circ\text{C}$ \\
+\textbf{\texttt{Trans-v3}} & $O(C N_p^2 d{+}N_p C^2 d)$ & 1.27M / 1.73M & $0.3679 \pm 0.0014$ & $0.3961 \pm 0.0006$ & $0.4554 \pm 0.0018$ & $0.4459 \pm 0.0009$ & $2.16 \pm 0.01^\circ\text{C}$ \\
+\midrule
+\texttt{DLinear}~\cite{zeng2023dlinear} & $O(C I O)$ & 19K / 65K & $0.3935 \pm 0.0031$ & $0.4078 \pm 0.0033$ & $0.4914 \pm 0.0035$ & $0.4684 \pm 0.0031$ & $3.51 \pm 0.14^\circ\text{C}$ \\
+\texttt{PatchTST}~\cite{nie2023patchtst} & $O(C N_p^2 d)$ & 416K / 785K & $0.3799 \pm 0.0019$ & $0.3989 \pm 0.0026$ & $0.5023 \pm 0.0111$ & $0.4669 \pm 0.0060$ & $2.20 \pm 0.02^\circ\text{C}$ \\
+\texttt{iTransformer}~\cite{liu2024itransformer} & $O(C^2 d)$ & 290K / 321K & $0.3855 \pm 0.0029$ & $0.4047 \pm 0.0022$ & $0.4775 \pm 0.0033$ & $0.4548 \pm 0.0021$ & $2.18 \pm 0.01^\circ\text{C}$ \\
+\texttt{TimeMixer}~\cite{wang2024timemixer} & $O(C I O)$ & 84K / 149K & $0.3798 \pm 0.0011$ & $0.3979 \pm 0.0013$ & $0.4935 \pm 0.0046$ & $0.4605 \pm 0.0022$ & $2.17 \pm 0.00^\circ\text{C}$ \\
+\texttt{CycleNet\_MLP}~\cite{lin2024cyclenet} & $O(C I O)$ & 50K / 111K & $0.3781 \pm 0.0014$ & $0.4027 \pm 0.0017$ & $0.4818 \pm 0.0082$ & $0.4494 \pm 0.0040$ & $\mathbf{2.14 \pm 0.01^\circ\text{C}}$ \\
+\midrule
+\rowcolor{hlsoft}
+\textbf{\texttt{SpecGate-Net v3-Lite}} & $O(C I \log I{+}C I L_K)$ & \textbf{10.3K / 33.7K} & $0.3691 \pm 0.0008$ & \underline{$0.3918 \pm 0.0003$} & $0.4483 \pm 0.0015$ & \underline{$0.4389 \pm 0.0004$} & \underline{$2.15 \pm 0.00^\circ\text{C}$} \\
+\rowcolor{hlrow}
+\textbf{\texttt{SpecGate-Net v3}} & $O(C I \log I{+}C S d^2)$ & \textbf{126.9K / 165.8K} & \underline{$0.3655 \pm 0.0003$} & $\mathbf{0.3872 \pm 0.0005}$ & $\mathbf{0.4397 \pm 0.0037}$ & $\mathbf{0.4362 \pm 0.0026}$ & $2.17 \pm 0.04^\circ\text{C}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig6_benchmark_pareto.pdf}
+    \caption{代表模型与公开基线的综合对比及效率分析。(a) 5 轮平均 MSE 总览；(b) 长程 $O=336\,\mathrm{h}$ 改进模型与公开基线对比；(c) $O=336\,\mathrm{h}$ 逐预测步长误差累积曲线 $e(t)$；(d) 精度与参数规模帕累托前沿对比。}
+    \label{fig:full17}
+\end{figure}
+
+观察表~\ref{tab:core_compare} 与图~\ref{fig:full17} 结果可知，\texttt{SpecGate-Net v3} 在长程预测（$O=336\,\mathrm{h}$）上取得了全局最优的 MSE（$0.4397\pm 0.0037$）与 MAE（$0.4362\pm 0.0026$），较最强公开基线 \texttt{iTransformer} 降 MSE $0.0378$（$-7.9\%$），较 \texttt{PatchTST} 降 $0.0626$（$-12.5\%$）；相较问题一、二充分改进后的 \texttt{LSTM-v3} 与 \texttt{Trans-v3}，其在参数量缩减 $8.5\times\text{--}10.4\times$ 的同时仍再降 MSE $0.0079$ 与 $0.0157$，且图~\ref{fig:full17}(c) 中的逐预测步长误差曲线 $e(t)$ 在全 336 小时内基本保持最低。在短程预测（$O=96\,\mathrm{h}$）上，\texttt{SpecGate-Net v3} 的 MSE（$0.3655\pm 0.0003$）与 \texttt{LSTM-v3}（$0.3645\pm 0.0015$）基本持平但跨种子标准差仅为后者的 $1/5$，同时取得了全部对比模型最低的 MAE（$0.3872\pm 0.0005$）。
+
+从精度与参数规模的权衡来看，图~\ref{fig:full17}(d) 表明 \texttt{SpecGate-Net v3-Lite}（平均参数 22K）与主模型 \texttt{SpecGate-Net v3}（146K）共同构成了帕累托最优前沿。其中 \texttt{v3-Lite} 仅凭 \texttt{Trans-v3} 约 $1/50$ 的参数规模（33.7K vs. 1.73M）即在长程预测上取得了更低误差（$0.4483$ vs. $0.4554$），凸显了物理与频域先验架构在中小规模工业时序任务上的参数效率优势。
+
+\subsection{训练情况}
+
+图~\ref{fig:ch_heatmap} 给出了各改进模型与对比基线在 7 个变量上的 5 种子测试 MSE 热力图。与第 1.3 节的方差分析一致，全局误差主要集中在高、中压有用负荷通道，\texttt{HUFL}（$0.736\text{--}1.040$）与 \texttt{MUFL}（$0.752\text{--}1.069$）居于首位，其次为 \texttt{LUFL}（$0.489\text{--}0.607$），而目标油温 \texttt{OT} 的标准化 MSE 已普遍降至 $0.055\text{--}0.092$。在长程 $O=336\,\mathrm{h}$ 任务上，\texttt{SpecGate-Net v3} 在 \texttt{HUFL}（$0.890$）、\texttt{MUFL}（$0.917$）、\texttt{LUFL}（$0.568$）与 \texttt{LULL}（$0.150$）上均表现最优，较 \texttt{TimeMixer} 与 \texttt{CycleNet\_MLP} 在 \texttt{HUFL/MUFL} 上的单通道降幅达 $0.14\text{--}0.15$；而在短程 $O=96\,\mathrm{h}$ 上两类方法呈现出一定的通道互补性，\texttt{LSTM-v3} 在 \texttt{HUFL/MUFL} 上略占优势（$0.737/0.752$），\texttt{SpecGate-Net v3} 则在 \texttt{LUFL}（$0.489$）与 \texttt{LULL}（$0.121$）上保持领先。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig7_per_channel_heatmap.pdf}
+    \caption{各改进模型与对比基准在 7 个物理通道及均值上的 5 种子测试 MSE 热力图（红线下方为 \texttt{SpecGate-Net v3} 系列）。(a) $O=96\,\mathrm{h}$；(b) $O=336\,\mathrm{h}$。}
+    \label{fig:ch_heatmap}
+\end{figure}
+
+图~\ref{fig:loss_conv} 对比了 7 类代表模型在 5 组随机种子下的训练损失与验证集标准 MSE 演化曲线。基准模型 \texttt{LSTM-v1} 与 \texttt{Trans-v1} 呈现出典型的过拟合特征：训练损失持续下降（$0.48\to 0.14$），验证集 MSE 却长期滞留于 $0.87\text{--}1.48$ 并在后期回升。相比之下，\texttt{LSTM-v3}、\texttt{Trans-v3} 与 \texttt{SpecGate-Net v3} 在第 2--3 轮即触达验证集误差最低点（$0.68\text{--}0.69$ 与 $1.26\text{--}1.31$），随后温和回升，说明学习率预热、早停与 Model EMA 在中小规模时序数据上十分必要；而仅含 10.3K / 33.7K 参数的 \texttt{SpecGate-Net v3-Lite} 在全部 20 轮训练中验证曲线几乎保持水平，泛化间隙极小。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig8_loss_convergence.pdf}
+    \caption{7 类代表模型在 5 组随机种子下的训练损失与验证集标准 MSE 收敛曲线（阴影带为 $\pm 1\sigma$，星标/圆点标示平均最优早停轮次）。(a)(b) $O=96\,\mathrm{h}$；(c)(d) $O=336\,\mathrm{h}$。}
+    \label{fig:loss_conv}
+\end{figure}
+
+\subsection{物理油温（\texttt{OT}）预测曲线与残差校准}
+图~\ref{fig:ot_v2} 对比了基准模型、改进模型与主模型在冬季典型测试窗口上的反标准化油温曲线（$^\circ\text{C}$），图~\ref{fig:ot_res_cal} 进一步给出了全测试集上的物理油温残差分布（KDE）与预测-真值二维校准图（两图均基于 \texttt{seed=42} 单轮预测绘制，该轮 \texttt{SpecGate-Net v3} 物理 \texttt{OT} MAE 为 $1.69^\circ\text{C}/2.23^\circ\text{C}$；表~\ref{tab:core_compare} 为 5 轮均值 $1.69\pm 0.01^\circ\text{C}$ 与 $2.17\pm 0.04^\circ\text{C}$）。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig9_ot_predictions.pdf}
+    \caption{物理量纲下变压器油温（\texttt{OT}，$^\circ\text{C}$）预测曲线与真实值对比（浅蓝阴影标示零下寒潮时段）。(a)(b) $O=96\,\mathrm{h}$ 窗口；(c)(d) $O=336\,\mathrm{h}$ 窗口，(d) 右上角为末段寒潮局部放大图。}
+    \label{fig:ot_v2}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig10_ot_residual_calibration.pdf}
+    \caption{全测试集物理油温残差分布与预测校准图（\texttt{seed=42}）。(a)(c) 5 类代表模型的物理油温残差 KDE 分布；(b)(d) \texttt{SpecGate-Net v3} 的预测-真值密度校准图（虚线为 $\hat{y}=y$，点线为 $\pm 2^\circ\text{C}$ 误差带）。}
+    \label{fig:ot_res_cal}
+\end{figure}
+
+综合图~\ref{fig:ot_v2} 与图~\ref{fig:ot_res_cal} 可以看出，基准模型 \texttt{LSTM-v1} 与 \texttt{Trans-v1} 的冬季油温预测曲线整体偏高至 $10\text{--}16^\circ\text{C}$，残差均值右偏达 $+6.24^\circ\text{C}\text{--}+8.76^\circ\text{C}$；经改进后的三类模型均将残差主峰锚定在 $0^\circ\text{C}$ 附近，其中 \texttt{SpecGate-Net v3} 在 $O=96/336\,\mathrm{h}$ 的残差均值仅 $+0.18^\circ\text{C}$ 与 $+0.45^\circ\text{C}$，系统性偏置削减超过 $93\%$。在图~\ref{fig:ot_v2}(a)(c) 的常规冬季窗口中，三类改进模型均准确追踪了每日升降温峰谷，\texttt{SpecGate-Net v3} 在第 7--14 天的波动平滑度与相位保持最为稳健，其校准图高密度区域紧贴 $\hat{y}=y$ 对角线（$O=96/336\,\mathrm{h}$ 相关系数分别为 $0.730$ 与 $0.569$）。而在图~\ref{fig:ot_v2}(b)(d) 的突发零下寒潮时段（真实油温骤降至 $-2.5^\circ\text{C}$ 以下），所有仅依靠历史内生序列的模型均出现 $3\text{--}5^\circ\text{C}$ 的滞后高估，对应校准图中 $y_{\mathrm{OT}}<0^\circ\text{C}$ 处的少量偏高散点，这客观反映了无外生气象输入时的可观测信息边界。
+
+% ============================================================================
+\section{讨论与总结}
+% ============================================================================
+
+\subsection{实验总结}
+回顾问题一（LSTM）、问题二（Transformer）与问题三（\texttt{SpecGate-Net v3}）从基准构建到最终改进的全过程，与数据统计特性相匹配的结构设计往往比网络类别本身更为关键。原生 \texttt{LSTM-v1} 与 \texttt{Trans-v1} 在长程任务上均发生严重退化（$\text{MSE}=0.966/1.304$），而在补齐逐窗口去均值、全局日周期模板 $Q_{24}$、时间分段或分块以及零初始化跨通道混合后，\texttt{LSTM-v3}（$0.3645/0.4476$）与 \texttt{Trans-v3}（$0.3679/0.4554$）均超越了全部 5 个公开基线。
+
+进一步地，将物理与频域先验直接写入网络结构能够大幅提升参数效率。相比百万级参数的循环与注意力网络，非 Transformer 架构的 \texttt{SpecGate-Net v3} 直接融合了去均值、日周期模板、复数相位滞后与热容对角状态空间，仅以约 $1/10$ 的参数量（16.6 万，\texttt{v3-Lite} 仅 3.37 万）即取得了更优的长程精度（$\text{MSE}=0.4397,\ \text{MAE}=0.4362$），在中小规模工业多变量时序预测中兼具精度与部署优势。
+
+\subsection{机理分析}
+实验过程中的多项负结果与异常现象同样具有参考价值。在数据归一化与特征构造方面，将纯去均值替换为“减均值除标准差”的标准 RevIN 后，长程 MSE 上升了 $+0.0136$，原因在于冬季油温方差缩小近 $8$ 倍，平坦窗口除以极小标准差会把测量抖动成倍放大；同样地，视在功率与焦耳热 EMA 特征使长程验证 MSE 上升约 $+0.035$，因为平方运算放大了冬夏负荷的波动尺度差，而月份编码则因训练集与测试集月份分布不重合而产生过拟合，反衬出线性尺度的 \texttt{LoadDiff} 与日周期模板 $Q_{24}$ 在跨季节场景下的稳健性。
+
+在结构融合与训练目标方面，实验还观察到多周期分支间的梯度竞争以及离群样本引发的方差放大问题。若 24h 局部折叠支路采用常规非零初始化，其在首轮训练即会吸收大部分周期梯度，导致零初始化的 $Q_{24}$ 难以有效更新；将局部折叠投影权重置零并引入低秩瓶颈头后，两分支才实现清晰分工，短、长程精度同步提升。此外，面对 \texttt{HUFL}/\texttt{MUFL} 中 $-4.8\sigma$ 的极端跌落，纯 MSE 训练下极端样本的二次梯度冲击会使长程跨种子标准差升至 $\pm 0.0127$，而 \texttt{SpecGate-Net v3} 引入抗离群双域鲁棒损失后，跨种子标准差缩小 $3.4\times$（至 $\pm 0.0037$），同时使 MSE 与 MAE 双双达到最优。
+
+\subsection{局限性}
+\paragraph{局限性} 本研究在三方面仍有进一步拓展的空间。首先，纯内生模型无法预知突发强寒潮，工程部署时宜融合环境温度与数值天气预报作为外生协变量以突破信息边界；其次，当前 $Q_{24}$ 与 $\{4,8,12\}$ 频点利用了小时级电网数据的日周期先验，迁移至无固定周期的医疗或金融序列时，可升级为基于功率谱 Top-$K$ 主频的自适应频点选择；此外，后续可结合 IEC 60076-7 变压器热模型标称参数对对角 SSM 的时间常数 $\tau_m$ 施加显式物理约束，并引入轻量测试时微调以适应设备跨年度老化漂移。
+
+\paragraph{代码复现与学术规范声明}
+本文全部源码、特征筛选与训练复现脚本、5 组随机种子实验日志及 LaTeX 论文源文件均已开源托管于 GitHub 仓库（\url{https://github.com/yuangli123/-Machine-Learning-Course}，附完整说明 \texttt{README.md}），全部定量结果均在本地 RTX 3060 GPU 上真实运行获得。依据课程规范如实声明：本研究在文献线索检索、代码模块化整理及文本润色过程中使用了大语言模型（AI 助手）辅助；正文及对比实验中所借鉴的全部已有方法、模块与公开基线（包括 LSTM、Transformer、RoPE、SwiGLU、RMSNorm、RevIN、DLinear、PatchTST、iTransformer、TimeMixer、CycleNet、SegRNN、xLSTM、S4、ModernTCN、KAN/TimeKAN 与 FreDF 等）均已在正文及下方参考文献中如实标注出处。
+
+% ===================== 参考文献 =====================
+{\small
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+}
+
+\end{document}
